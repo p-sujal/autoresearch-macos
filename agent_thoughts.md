@@ -274,3 +274,20 @@ Variance is low (±0.0051), which is good — the signal is stable across folds.
 - The combination of softer weighting + shallower trees + more estimators is producing a better-regularized boundary.
 
 **Next Steps**: Try more aggressive combination — push the shallower tree further (depth=3?) or try even softer weighting. Also consider going even shallower in trees (depth=3 with more estimators 800). Or try combining with the aucpr early stopping now that the weighting is calibrated better.
+
+---
+
+## Experiment 16 — Even shallower M2 depth=3, n_est=800
+
+**Hypothesis**: Depth=4 with 600 trees works well with sqrt weighting. Going shallower to depth=3 forces even more trees to be additive, potentially learning a smoother decision boundary. Increasing to 800 trees compensates for reduced per-tree capacity. The risk is underfitting, but given the regularization trend so far, depth=3 might push further.
+
+**Implementation**:
+- M2: n_est=800, depth=3, lr=0.03, min_child_weight=5, colsample_bytree=0.7
+- Keep sqrt weighting
+
+**Result**: val_metric=0.569002 (+0.000095 vs previous best 0.568907). **KEEP**
+- Folds: [0.5738, 0.5669, 0.5728, 0.5607, 0.5708], thresholds=[0.45, 0.43, 0.42, 0.44, 0.50]
+- The trend continues — shallower trees still improving. Fold 4 improved to 0.5607, variance reduced to ±0.0048.
+- Depth=3 with 800 trees + sqrt weighting is working well. The shallower boundary is more generalizable.
+
+**Next Steps**: Try depth=2 (stumps ensemble) with n_est=1000. If depth=3 still improved, depth=2 might too. This is the most extreme regularization possible while still learning non-linear patterns. Risk: too weak per tree, underfitting.
