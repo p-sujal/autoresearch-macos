@@ -45,3 +45,22 @@ Variance is low (±0.0051), which is good — the signal is stable across folds.
 - Reverting to Exp 1 state.
 
 **Next Steps**: Try Hypothesis 4 — Threshold Proximity Features (vol_margin, girth_margin, vol_ratio, girth_ratio). These directly encode distance from the decision boundary which should give M2 a cleaner signal on hard cases.
+
+---
+
+## Experiment 3 — Threshold Proximity Features
+
+**Hypothesis**: The decision boundary is pred_volume=1920 and pred_girth=39. Packages near these thresholds are the hardest to classify correctly. Features that encode signed distance from these boundaries give M2 direct information about margin-of-safety cases. `vol_margin < 0` = clearly fits, `vol_margin > 0` = clearly oversized; values near zero are the hard cases. `vol_ratio` and `girth_ratio` give normalized proximity.
+
+**Implementation**: Added four features to `extra_features()`:
+- `vol_margin = pred_volume - 1920` (signed distance from volume threshold)
+- `girth_margin = pred_girth - 39` (signed distance from girth threshold)
+- `vol_ratio = pred_volume / 1920` (normalized proximity)
+- `girth_ratio = pred_girth / 39` (normalized proximity)
+
+**Result**: val_metric=0.565909 (-0.001903 vs current best). **DISCARD**
+- Folds: [0.5715, 0.5626, 0.5676, 0.5569, 0.5710]
+- The threshold proximity features didn't help — likely because pred_volume and pred_girth are already in the feature set, and XGBoost can learn the threshold implicitly via its splitting mechanism. Linear transformations of existing features rarely add value for tree models.
+- Reverting to Exp 1 state.
+
+**Next Steps**: Try Hypothesis 6 — Weight Density features. Dense packages are almost never oversized by volume; very low density packages are suspect. This adds a physically meaningful signal distinct from the current features.

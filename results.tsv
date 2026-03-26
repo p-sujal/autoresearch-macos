@@ -2,3 +2,4 @@ commit	val_metric	status	description
 0a77b99	0.565381	keep	baseline
 116e7d9	0.567812	keep	add seller_dim_wt + pred_dim_wt + dim_wt_ratio features
 9dc76a8	0.566219	discard	add ratio_l + ratio_w + ratio_h + max_ratio correction features
+c527b6b	0.565909	discard	add vol_margin + girth_margin + vol_ratio + girth_ratio threshold proximity features

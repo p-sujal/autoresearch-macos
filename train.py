@@ -117,6 +117,13 @@ def extra_features(X_base: np.ndarray, pred_dims: np.ndarray,
     pred_dim_wt   = (pred_volume / 139).astype("float32")
     dim_wt_ratio  = (seller_dim_wt / (X_base[:, idx["label_weight_lb"]] + 1e-3)).astype("float32")
 
+    VOLUME_THR = 1920.0
+    GIRTH_THR  = 39.0
+    vol_margin   = (pred_volume - VOLUME_THR).astype("float32")
+    girth_margin = (pred_girth  - GIRTH_THR).astype("float32")
+    vol_ratio    = (pred_volume / VOLUME_THR).astype("float32")
+    girth_ratio  = (pred_girth  / GIRTH_THR).astype("float32")
+
     new_cols = np.column_stack([
         pred_l,
         pred_w,
@@ -126,6 +133,10 @@ def extra_features(X_base: np.ndarray, pred_dims: np.ndarray,
         seller_dim_wt,
         pred_dim_wt,
         dim_wt_ratio,
+        vol_margin,
+        girth_margin,
+        vol_ratio,
+        girth_ratio,
     ]).astype("float32")
 
     return np.hstack([X_base, new_cols])
