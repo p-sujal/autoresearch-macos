@@ -81,3 +81,20 @@ Variance is low (±0.0051), which is good — the signal is stable across folds.
 - 3 consecutive discards (Exp 2, 3, 4). Reverting to Exp 1.
 
 **Next Steps**: Try Hypothesis 8 — M2 Early Stopping with `aucpr` eval_metric. This is a hyperparameter change rather than feature engineering — a different axis. Using `aucpr` is better than `logloss` for minority-class F1 since it weights the minority class more heavily during early stopping decisions.
+
+---
+
+## Experiment 5 — M2 Early Stopping + aucpr eval_metric
+
+**Hypothesis**: The current M2 uses 200 trees with logloss. `aucpr` (area under precision-recall curve) weights the minority class more heavily and tends to stop at a better F1 operating point than logloss. Setting `n_estimators=1000` with `early_stopping_rounds=30` and `eval_metric=aucpr` lets XGBoost stop when validation improvement plateaus, potentially finding a better stopping point than the fixed 200-tree ceiling. The eval_set is already passed by the CV loop.
+
+**Implementation**: Changed M2_PARAMS:
+- `n_estimators=1000, early_stopping_rounds=30, eval_metric="aucpr"`
+
+**Result**: val_metric=0.567232 (-0.000580 vs current best 0.567812). **DISCARD**
+- Folds: [0.5742, 0.5650, 0.5689, 0.5580, 0.5701]
+- Very close — fold 1 actually beat baseline by a lot (0.5742) but fold 4 still dragged the mean down. aucpr stopping is better-directed than logloss but 200 trees with logloss happened to land at a slightly better spot for this specific dataset.
+- Note: this also shows early stopping alone won't save fold 4 which consistently underperforms (~0.556-0.558).
+- 4 consecutive discards. Reverting.
+
+**Next Steps**: Hypothesis 7 — Deeper M1. A better M1 means better pred_dims fed into M2. Try n_est=400, depth=8, lr=0.03. This changes the quality of M1's predictions across all folds. 5th discard would trigger a pivot.
