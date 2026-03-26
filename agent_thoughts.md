@@ -64,3 +64,20 @@ Variance is low (±0.0051), which is good — the signal is stable across folds.
 - Reverting to Exp 1 state.
 
 **Next Steps**: Try Hypothesis 6 — Weight Density features. Dense packages are almost never oversized by volume; very low density packages are suspect. This adds a physically meaningful signal distinct from the current features.
+
+---
+
+## Experiment 4 — Weight Density Features
+
+**Hypothesis**: Density = weight / volume. Dense packages (high weight relative to volume) are almost never oversized by volume — they are physically compact. Packages with very low density (light for their volume) are the suspicious ones that may be shipping oversized items. Two variants: `density` uses seller-reported volume (which may be underreported), `pred_density` uses M1-predicted volume (more reliable). The two together let M2 see both the seller's claim and M1's correction.
+
+**Implementation**: Added two features:
+- `density = label_weight_lb / (seller_volume + 1e-3)` — seller-reported density
+- `pred_density = label_weight_lb / (pred_volume + 1e-3)` — M1-predicted density
+
+**Result**: val_metric=0.566763 (-0.001049 vs current best). **DISCARD**
+- Folds: [0.5688, 0.5673, 0.5689, 0.5573, 0.5715]
+- Density features didn't improve over Exp 1. `label_weight_lb` and `seller_volume` are already in X_base, so XGBoost can implicitly compute density via splits. The explicit ratio doesn't add information the tree can't find itself.
+- 3 consecutive discards (Exp 2, 3, 4). Reverting to Exp 1.
+
+**Next Steps**: Try Hypothesis 8 — M2 Early Stopping with `aucpr` eval_metric. This is a hyperparameter change rather than feature engineering — a different axis. Using `aucpr` is better than `logloss` for minority-class F1 since it weights the minority class more heavily during early stopping decisions.
