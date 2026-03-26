@@ -1,2 +1,3 @@
 commit	val_metric	status	description
 0a77b99	0.565381	keep	baseline
+116e7d9	0.567812	keep	add seller_dim_wt + pred_dim_wt + dim_wt_ratio features
