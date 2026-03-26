@@ -257,3 +257,20 @@ Variance is low (±0.0051), which is good — the signal is stable across folds.
 - Consecutive discard counter reset.
 
 **Next Steps**: Try 2x the natural ratio (Option B from Hyp 9) — intermediate between sqrt (~3x) and the default (9x). Also, try combining the sqrt weighting with the shallower M2 trees from Exp 11 (which also came within 0.000032 of the previous best).
+
+---
+
+## Experiment 15 — sqrt weighting + shallower M2 (depth=4, n_est=600)
+
+**Hypothesis**: Exp 11 (shallower M2) got 0.568368 with 9x weighting. Exp 14 (sqrt weighting) got 0.568531 with depth=6. The combination of softer weighting + shallower trees may be super-additive: shallower trees overfit less, and softer weighting gives the majority class more voice. Together they should regularize the minority-class boundary more cleanly than either alone.
+
+**Implementation**: Combine Exp 14 sqrt weighting with Exp 11 M2 params:
+- build_sample_weights: sqrt (~3x)
+- M2: n_est=600, depth=4, lr=0.03, min_child_weight=5, colsample_bytree=0.7
+
+**Result**: val_metric=0.568907 (+0.000376 vs previous best 0.568531). **KEEP**
+- Folds: [0.5726, 0.5666, 0.5730, 0.5600, 0.5724], thresholds=[0.45, 0.43, 0.46, 0.45, 0.48]
+- Confirmed super-additive: fold 3 jumped from 0.5706 → 0.5730, fold 2 improved. Fold 4 stable at 0.5600. Variance reduced to ±0.0050.
+- The combination of softer weighting + shallower trees + more estimators is producing a better-regularized boundary.
+
+**Next Steps**: Try more aggressive combination — push the shallower tree further (depth=3?) or try even softer weighting. Also consider going even shallower in trees (depth=3 with more estimators 800). Or try combining with the aucpr early stopping now that the weighting is calibrated better.
