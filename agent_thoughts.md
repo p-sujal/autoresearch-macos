@@ -291,3 +291,21 @@ Variance is low (±0.0051), which is good — the signal is stable across folds.
 - Depth=3 with 800 trees + sqrt weighting is working well. The shallower boundary is more generalizable.
 
 **Next Steps**: Try depth=2 (stumps ensemble) with n_est=1000. If depth=3 still improved, depth=2 might too. This is the most extreme regularization possible while still learning non-linear patterns. Risk: too weak per tree, underfitting.
+
+---
+
+## Experiment 17 — M2 depth=2 n_est=1000 (extreme regularization)
+
+**Hypothesis**: The trend depth 6→4→3 has been consistently improving. Depth=2 (near-stumps) with 1000 trees is the most aggressive regularization. Each tree can only make one split per feature, forcing the ensemble to learn the boundary additively from very simple components. This may or may not underfit — trying it to find the inflection point.
+
+**Implementation**:
+- M2: n_est=1000, depth=2, lr=0.03, min_child_weight=5, colsample_bytree=0.7
+- Keep sqrt weighting
+
+**Result**: val_metric=0.568838 (-0.000164 vs current best 0.569002). **DISCARD**
+- Folds: [0.5734, 0.5658, 0.5725, 0.5614, 0.5711] — variance reduced to ±0.0046 but mean dropped.
+- Depth=2 is underfitting — the trees are too weak to capture the feature interactions. Inflection point confirmed at depth=3.
+- Interesting: fold 4 improved again (0.5607 → 0.5614) — shallower helps fold 4 specifically, but hurts folds 1/2/3/5.
+- Reverting to depth=3.
+
+**Next Steps**: The depth dimension is converged. Try tuning the lr at depth=3 — maybe lr=0.02 with 1200 trees would push slightly further. Or try subsample=0.6 to add stochasticity. Or try the full combination: ALL best-performing elements together (dim-weight features + deeper M1 + sqrt weighting + depth=3/800/lr=0.03).
