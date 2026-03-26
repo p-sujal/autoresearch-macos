@@ -70,7 +70,7 @@ The result is split into N equal Snappy-compressed Parquet files (`scan_data_01.
 
 ### Columns Downloaded
 
-The Parquet files contain exactly the 14 columns used by the pipeline:
+The pipeline uses two models: **M1** (dimension correction regressor) and **M2** (eligibility classifier) — described in detail under Pipeline Architecture. The Parquet files contain exactly the 14 columns they need:
 
 | Role | Columns | Used by |
 |---|---|---|
@@ -108,7 +108,7 @@ Where:
 
 Dimension thresholds are the **p92** of the scan dimension distribution. `carrier_billing_account` is normalised to uppercase before comparison. Both conditions are defined and frozen in `prepare.py`.
 
-**Class distribution** (all 300k downloaded rows retained — see Data Preparation for why):
+**Class distribution** (all 300k downloaded rows retained):
 - Fits Mercari (`True`): **90.77%** (272,316)
 - Oversized / SOYO (`False`): **9.23%** (27,684)
 - Class ratio: ~9.8:1
@@ -174,8 +174,7 @@ The classification threshold is swept from 0.10 to 0.90 per fold to find the val
 4. Engineers base features: `seller_volume`, `seller_girth`, `seller_max_dim`; `has_label_dims` indicator (1.0 / 0.0); `label_length/width/height` filled with 0 when absent; `label_volume`, `label_girth`
 5. Cleans rows — two filters applied sequentially:
    - **Null drop** (~1,200 rows): drops rows missing any required non-null column (`seller_input_*`, `scan_*`, `label_weight_lb`, categorical cols). Rows with null `label_length/width/height` are **kept** and handled via 0-fill + `has_label_dims`.
-   - **Positive filter** (~166,000 rows): drops rows where any seller or scan dimension is zero or negative. The SQL download query only required `GREATEST(all six dims) > 0` — so rows where scan dims are valid but the seller entered 0 for all three dimensions pass the download filter but are dropped here. These rows are unusable for M1 (no seller input to correct).
-   - **Net result**: 300k downloaded → 132k retained (44%). The dropped rows are not a data quality problem — they represent sellers who submitted labels without entering package dimensions.
+   - **Positive filter**: drops rows where any seller or scan dimension is zero or negative. The current download query uses `LEAST(...) > 0`, so 0 rows are dropped in practice. This filter remains as a safety net if the data is re-downloaded with a looser query.
 6. Saves raw categorical strings separately for per-fold re-encoding; global `OrdinalEncoder` is saved in the artifact for inspection only — **actual encoding happens per fold inside `train.py`** to prevent leakage
 7. Builds feature matrices `X_m1` (M1 inputs) and `X_base` (M2 base inputs, excluding M1-predicted columns)
 8. Generates **locked Stratified 5-Fold indices** — each fold splits into train (~64%) / val (~16%) / test (~20%); indices are frozen for the entire experiment run
