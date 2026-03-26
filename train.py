@@ -43,12 +43,11 @@ M1_PARAMS = dict(
 
 # ── Model 2 hyperparameters (XGBoost Classifier — eligibility) ────────────────
 M2_PARAMS = dict(
-    n_estimators    = 600,
-    max_depth       = 4,
-    learning_rate   = 0.03,
-    min_child_weight= 5,
+    n_estimators    = 200,
+    max_depth       = 6,
+    learning_rate   = 0.05,
     subsample       = 0.8,
-    colsample_bytree= 0.7,
+    colsample_bytree= 0.8,
     eval_metric     = "logloss",
     random_state    = RANDOM_STATE,
     n_jobs          = -1,
