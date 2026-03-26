@@ -43,16 +43,19 @@ M1_PARAMS = dict(
 
 # ── Model 2 hyperparameters (XGBoost Classifier — eligibility) ────────────────
 M2_PARAMS = dict(
-    n_estimators    = 200,
-    max_depth       = 6,
-    learning_rate   = 0.05,
-    subsample       = 0.8,
-    colsample_bytree= 0.8,
-    eval_metric     = "logloss",
-    random_state    = RANDOM_STATE,
-    n_jobs          = -1,
-    verbosity       = 0,
-    device          = "cpu",
+    n_estimators     = 200,
+    max_depth        = 6,
+    learning_rate    = 0.05,
+    subsample        = 0.8,
+    colsample_bytree = 0.8,
+    scale_pos_weight = 9,
+    min_child_weight = 3,
+    gamma            = 0.1,
+    eval_metric      = "logloss",
+    random_state     = RANDOM_STATE,
+    n_jobs           = -1,
+    verbosity        = 0,
+    device           = "cpu",
 )
 
 
@@ -72,8 +75,7 @@ def build_sample_weights(y_cl_tr: np.ndarray) -> np.ndarray:
       setting scale_pos_weight or you will double-count the imbalance.
     - class 0 = oversized (minority), class 1 = fits Mercari (majority)
     """
-    n_minority, n_majority = np.bincount(y_cl_tr)  # index 0 = oversized, index 1 = fits
-    return np.where(y_cl_tr == 0, n_majority / n_minority, 1.0).astype("float32")
+    return None  # use scale_pos_weight in M2_PARAMS instead
 
 
 def extra_features(X_base: np.ndarray, pred_dims: np.ndarray,

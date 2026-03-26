@@ -170,3 +170,20 @@ Variance is low (±0.0051), which is good — the signal is stable across folds.
 - 3 consecutive discards since Exp 6. Reverting.
 
 **Next Steps**: Try Hypothesis 3 — Native scale_pos_weight + gamma. Replace sample-weight upweighting with XGBoost native asymmetric cost. Try scale_pos_weight=9, min_child_weight=3, gamma=0.1 in M2_PARAMS and return None from build_sample_weights().
+
+---
+
+## Experiment 10 — Native scale_pos_weight=9 + gamma=0.1
+
+**Hypothesis**: Currently using inverse-frequency sample weights (~9x for oversized class). XGBoost's native `scale_pos_weight` is more tightly integrated — it directly scales the gradient for the positive class rather than reweighting individual samples. Adding `gamma=0.1` (minimum loss reduction for a split) and `min_child_weight=3` should reduce overfitting on the minority class. The dataset has ~9:1 ratio so `scale_pos_weight=9` is the natural starting point.
+
+**Implementation**:
+- `build_sample_weights()` returns `None` (uniform weights)
+- M2_PARAMS adds: `scale_pos_weight=9, min_child_weight=3, gamma=0.1`
+
+**Result**: val_metric=0.519227 (threshold=0.89 all folds — model collapse). **DISCARD**
+- Root cause: `scale_pos_weight` in XGBoost upweights class 1, but our minority class is class 0 (oversized). Setting scale_pos_weight=9 upweighted the majority class, producing inverted predictions. All fold thresholds hit 0.89 (upper boundary of sweep).
+- The sample-weight approach correctly does `np.where(y_cl_tr == 0, ...)` — it directly targets class 0. scale_pos_weight is not usable here without swapping class labels, which would break the eval contract.
+- Reverting immediately. scale_pos_weight hypotheses (Hyp 3, 9) are invalid for this label encoding.
+
+**Next Steps**: Try Hypothesis 11 — M2 Shallower Trees (depth=4, n_est=600). Shallower trees are less prone to overfitting the minority class. This avoids the class-label inversion trap.
