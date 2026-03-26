@@ -309,3 +309,20 @@ Variance is low (±0.0051), which is good — the signal is stable across folds.
 - Reverting to depth=3.
 
 **Next Steps**: The depth dimension is converged. Try tuning the lr at depth=3 — maybe lr=0.02 with 1200 trees would push slightly further. Or try subsample=0.6 to add stochasticity. Or try the full combination: ALL best-performing elements together (dim-weight features + deeper M1 + sqrt weighting + depth=3/800/lr=0.03).
+
+---
+
+## Experiment 18 — depth=3, lr=0.02, n_est=1200 finer lr sweep
+
+**Hypothesis**: Depth=3 with lr=0.03, 800 trees is the current best. A slightly lower lr (0.02) with proportionally more trees (1200) explores a finer learning rate at the same depth. This should cover more gradient descent steps and potentially find a better minimum than lr=0.03. The cap of 1200 keeps runtime within budget.
+
+**Implementation**:
+- M2: n_est=1200, depth=3, lr=0.02, min_child_weight=5, colsample_bytree=0.7
+- Keep sqrt weighting
+
+**Result**: val_metric=0.569311 (+0.000309 vs previous best 0.569002). **KEEP**
+- Folds: [0.5741, 0.5665, 0.5735, 0.5600, 0.5725], thresholds=[0.44, 0.44, 0.45, 0.44, 0.43]
+- Folds 1 (+0.0003) and 3 (+0.0007) improved significantly. More even thresholds (0.43-0.45) suggest better calibration.
+- The gradient descent is benefiting from finer steps at depth=3. The lr=0.02 x n_est=1200 combination is working.
+
+**Next Steps**: Push lr even lower — lr=0.01 with n_est=2400. This doubles again. Runtime risk: may approach the 10-minute limit with deeper M1 + 2400 trees. Check timing.

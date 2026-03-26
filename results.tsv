@@ -17,3 +17,4 @@ b73bc79	0.566895	discard	M2 n_est=400 depth=6 lr=0.05 more trees same rate
 6943c36	0.568907	keep	sqrt weighting + M2 shallower depth=4 n_est=600 lr=0.03 combination
 d6ea341	0.569002	keep	M2 even shallower depth=3 n_est=800 lr=0.03 + sqrt weighting
 62e21b2	0.568838	discard	M2 depth=2 n_est=1000 extreme regularization + sqrt weighting
+c25db73	0.569311	keep	M2 depth=3 lr=0.02 n_est=1200 finer lr at same depth
