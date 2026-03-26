@@ -19,3 +19,4 @@ d6ea341	0.569002	keep	M2 even shallower depth=3 n_est=800 lr=0.03 + sqrt weighti
 62e21b2	0.568838	discard	M2 depth=2 n_est=1000 extreme regularization + sqrt weighting
 c25db73	0.569311	keep	M2 depth=3 lr=0.02 n_est=1200 finer lr at same depth
 e872ec8	0.569391	keep	M2 depth=3 lr=0.01 n_est=2000 lower lr continued
+84d9276	0.569295	discard	M2 depth=3 lr=0.008 n_est=2500 lr sweep converged

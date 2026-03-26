@@ -343,3 +343,20 @@ Variance is low (±0.0051), which is good — the signal is stable across folds.
 - Variance ±0.0049 — tightest yet.
 
 **Next Steps**: Try one more step — lr=0.008 with 2500 trees. If improvement continues we're still on a gradient; if not, the lr sweep has converged. After that, try the combination with carrier correction ratios (they didn't help alone in Exp 2, but now with the well-tuned M2 they might contribute).
+
+---
+
+## Experiment 20 — M2 depth=3 lr=0.008 n_est=2500
+
+**Hypothesis**: lr sweep: 0.05→0.03→0.02→0.01→0.008. Each step has improved. The gains are diminishing (+0.000309, +0.000080). Trying lr=0.008 with 2500 trees — approximately the same total "learning budget" as 0.01×2000. This is the last point in the lr sweep before we declare convergence.
+
+**Implementation**:
+- M2: n_est=2500, depth=3, lr=0.008, min_child_weight=5, colsample_bytree=0.7
+- Keep sqrt weighting
+
+**Result**: val_metric=0.569295 (-0.000096 vs current best 0.569391). **DISCARD**
+- Folds: [0.5740, 0.5668, 0.5730, 0.5605, 0.5721]
+- lr sweep convergence confirmed. The sweet spot is lr=0.01/n_est=2000 at depth=3.
+- Reverting.
+
+**Next Steps**: Explore regularization parameters — try reg_lambda (L2) higher than default (1.0) to add more weight regularization. Or try subsample=0.6 for more stochasticity. Or try adding L1 reg_alpha=0.1. These are orthogonal to the lr/depth axes we've exhausted.
