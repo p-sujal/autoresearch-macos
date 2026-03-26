@@ -117,11 +117,6 @@ def extra_features(X_base: np.ndarray, pred_dims: np.ndarray,
     pred_dim_wt   = (pred_volume / 139).astype("float32")
     dim_wt_ratio  = (seller_dim_wt / (X_base[:, idx["label_weight_lb"]] + 1e-3)).astype("float32")
 
-    ratio_l   = (pred_l / (X_base[:, idx["seller_input_length"]] + 1e-3)).astype("float32")
-    ratio_w   = (pred_w / (X_base[:, idx["seller_input_width"]]  + 1e-3)).astype("float32")
-    ratio_h   = (pred_h / (X_base[:, idx["seller_input_height"]] + 1e-3)).astype("float32")
-    max_ratio = np.maximum(np.maximum(ratio_l, ratio_w), ratio_h).astype("float32")
-
     new_cols = np.column_stack([
         pred_l,
         pred_w,
@@ -131,10 +126,6 @@ def extra_features(X_base: np.ndarray, pred_dims: np.ndarray,
         seller_dim_wt,
         pred_dim_wt,
         dim_wt_ratio,
-        ratio_l,
-        ratio_w,
-        ratio_h,
-        max_ratio,
     ]).astype("float32")
 
     return np.hstack([X_base, new_cols])
