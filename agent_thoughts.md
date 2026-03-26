@@ -187,3 +187,23 @@ Variance is low (±0.0051), which is good — the signal is stable across folds.
 - Reverting immediately. scale_pos_weight hypotheses (Hyp 3, 9) are invalid for this label encoding.
 
 **Next Steps**: Try Hypothesis 11 — M2 Shallower Trees (depth=4, n_est=600). Shallower trees are less prone to overfitting the minority class. This avoids the class-label inversion trap.
+
+**Note**: scale_pos_weight hypotheses (Hyp 3, Hyp 9) are permanently invalidated — `scale_pos_weight` upweights class 1 but oversized=class 0. Do not try again.
+
+---
+
+## Experiment 11 — M2 Shallower Trees (depth=4, n_est=600, min_child_weight=5)
+
+**Hypothesis**: The current M2 uses depth=6 trees. Shallower trees (depth=4) are less prone to overfitting on the minority class and can learn better-generalized decision boundaries with more estimators to compensate. `min_child_weight=5` further prevents splits on tiny minority-class pockets. This may smooth out the variance between folds (especially the persistently weak fold 4).
+
+**Implementation**: M2_PARAMS only:
+- `n_estimators=600, max_depth=4, min_child_weight=5, colsample_bytree=0.7`
+- Keep sample weights (unchanged)
+
+**Result**: val_metric=0.568368 (-0.000032 vs current best 0.568400 — razor-thin miss). **DISCARD**
+- Folds: [0.5732, 0.5667, 0.5722, 0.5592, 0.5705]
+- Fold 3 improved significantly (0.5722 vs 0.5700) and fold 2 also improved, but fold 1 and 5 dropped slightly. Overall nearly identical to Exp 6.
+- **5 CONSECUTIVE DISCARDS** → PIVOT TRIGGERED.
+- Analysis: Feature engineering attempts beyond dim-weight features haven't helped. Hyperparameter attempts (aucpr, shallower trees, deeper M2) are extremely close but not strictly beating Exp 6's baseline config.
+
+**PIVOT**: Shift to a radically different M2 configuration — much lower learning rate with many more trees and logloss-based early stopping. This explores a different part of hyperparameter space that hasn't been tried (Exp 5 tried aucpr with shallow M1, but not low-lr logloss with the deeper M1). Reset consecutive discard counter.
