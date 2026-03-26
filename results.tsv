@@ -13,3 +13,4 @@ bc64fc6	0.567605	discard	seller vs label dim discrepancy features diff_l/w/h + m
 1a2fd75	0.568368	discard	M2 shallower trees depth=4 n_est=600 lr=0.03 min_child_weight=5
 856376e	0.566657	discard	M2 low-lr=0.02 n_est=1000 early_stopping_rounds=30 logloss pivot
 b73bc79	0.566895	discard	M2 n_est=400 depth=6 lr=0.05 more trees same rate
+68835f6	0.568531	keep	sqrt sample weighting ~3x minority upweight instead of 9x

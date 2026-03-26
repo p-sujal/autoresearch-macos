@@ -240,3 +240,20 @@ Variance is low (±0.0051), which is good — the signal is stable across folds.
 - 2 consecutive discards after pivot. Reverting.
 
 **Next Steps**: Try Hyp 9 variant — sqrt sample weighting. The default is ~9x upweighting for minority class. sqrt(9)≈3x is softer and may reduce overfit on the minority class boundary. Valid via build_sample_weights() — not scale_pos_weight.
+
+---
+
+## Experiment 14 — sqrt sample weighting (~3x minority upweight)
+
+**Hypothesis**: The default ~9x upweighting may be too aggressive, causing M2 to overfit the minority class boundary. sqrt(n_majority/n_minority) ≈ 3x provides softer upweighting that still prioritizes the minority class but allows the majority signal to regularize the boundary. The consistently weak fold 4 may be caused by overfitting to a noisy minority cluster.
+
+**Implementation**: Only change build_sample_weights():
+- `return np.where(y_cl_tr == 0, np.sqrt(n_majority / n_minority), 1.0).astype("float32")`
+
+**Result**: val_metric=0.568531 (+0.000131 vs previous best 0.568400). **KEEP**
+- Folds: [0.5739, 0.5653, 0.5706, 0.5600, 0.5728], thresholds=[0.44, 0.43, 0.46, 0.47, 0.47]
+- Thresholds shifted to 0.43-0.47 range — the softer weighting shifts probability mass, requiring a higher threshold. All folds improved or stayed flat, especially fold 4 (+0.0023).
+- The 9x default was likely causing overfitting on the minority boundary. sqrt(9)≈3x allows better generalization.
+- Consecutive discard counter reset.
+
+**Next Steps**: Try 2x the natural ratio (Option B from Hyp 9) — intermediate between sqrt (~3x) and the default (9x). Also, try combining the sqrt weighting with the shallower M2 trees from Exp 11 (which also came within 0.000032 of the previous best).
