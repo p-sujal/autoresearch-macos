@@ -152,3 +152,21 @@ Variance is low (±0.0051), which is good — the signal is stable across folds.
 - Reverting to Exp 6 state.
 
 **Next Steps**: Try Hypothesis 10 — Log-Transform Skewed Features. Volume features span orders of magnitude; log1p normalization may help XGBoost find better splits at the lower end of the range.
+
+---
+
+## Experiment 9 — Log-Transform Skewed Features
+
+**Hypothesis**: Volume features span several orders of magnitude (tiny envelopes to large boxes). XGBoost splits on raw values, so it may struggle to distinguish small packages efficiently. Log1p-transformed versions give it better resolution at the lower end without losing information at the top. Adding log_seller_vol, log_pred_vol, log_label_wt as supplementary features (not replacing) lets XGBoost use whichever scale is more useful.
+
+**Implementation**: Added three log-transformed features (on top of Exp 6's dim-weight features):
+- `log_seller_vol = log1p(seller_volume)`
+- `log_pred_vol = log1p(pred_volume)`
+- `log_label_wt = log1p(label_weight_lb)`
+
+**Result**: val_metric=0.566858 (-0.001542 vs current best 0.568400). **DISCARD**
+- Folds: [0.5725, 0.5639, 0.5698, 0.5568, 0.5713]
+- Log transforms didn't help. As expected for XGBoost — tree splits are invariant to monotonic transforms of a single feature since they find the optimal split point regardless. Adding log versions is redundant: XGBoost can implicitly split at the equivalent boundary on the raw feature.
+- 3 consecutive discards since Exp 6. Reverting.
+
+**Next Steps**: Try Hypothesis 3 — Native scale_pos_weight + gamma. Replace sample-weight upweighting with XGBoost native asymmetric cost. Try scale_pos_weight=9, min_child_weight=3, gamma=0.1 in M2_PARAMS and return None from build_sample_weights().
