@@ -26,3 +26,22 @@ Variance is low (±0.0051), which is good — the signal is stable across folds.
 - The dim-weight features added consistent signal. `dim_wt_ratio` is likely doing the heavy lifting — it directly encodes the carrier's billing trigger.
 
 **Next Steps**: Try Hypothesis 2 — Carrier-Specific Correction Ratios (ratio_l, ratio_w, ratio_h, max_ratio). These capture how much M1 diverged from seller-reported dims per axis, which may expose carrier-specific scanning biases.
+
+---
+
+## Experiment 2 — Carrier-Specific Correction Ratios
+
+**Hypothesis**: UPS, USPS, and FedEx scanners behave differently. The global M1 learns an average correction. Per-dimension ratios of pred/seller-reported dims expose how much M1 diverged from the seller's input on each axis. If M1 predicts a much larger length than reported, that's a strong signal the seller underreported. `max_ratio` captures the worst-case axis. This should help M2 distinguish cases where M1 confidently corrected vs. cases of genuine uncertainty.
+
+**Implementation**: Added four features built on top of Exp 1's features:
+- `ratio_l = pred_l / (seller_input_length + 1e-3)`
+- `ratio_w = pred_w / (seller_input_width + 1e-3)`
+- `ratio_h = pred_h / (seller_input_height + 1e-3)`
+- `max_ratio = max(ratio_l, ratio_w, ratio_h)`
+
+**Result**: val_metric=0.566219 (-0.001593 vs current best). **DISCARD**
+- Folds: [0.5702, 0.5662, 0.5677, 0.5569, 0.5702]
+- The correction ratios appear to add noise rather than signal at this stage. M1 already provides pred_l/w/h directly — the ratios may be partially redundant with those. Additionally, the ratios can be noisy when seller-reported dims are small (division instability even with 1e-3 guard).
+- Reverting to Exp 1 state.
+
+**Next Steps**: Try Hypothesis 4 — Threshold Proximity Features (vol_margin, girth_margin, vol_ratio, girth_ratio). These directly encode distance from the decision boundary which should give M2 a cleaner signal on hard cases.
