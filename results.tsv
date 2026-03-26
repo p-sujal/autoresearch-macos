@@ -7,3 +7,4 @@ c527b6b	0.565909	discard	add vol_margin + girth_margin + vol_ratio + girth_ratio
 31dd437	0.567232	discard	M2 early stopping n_est=1000 early_stopping_rounds=30 eval_metric=aucpr
 7e4e6a1	0.568400	keep	deeper M1 n_est=400 depth=8 lr=0.03
 24d8ccc	0.567974	discard	deeper M1 + M2 early stopping aucpr combination
+bc64fc6	0.567605	discard	seller vs label dim discrepancy features diff_l/w/h + max_diff

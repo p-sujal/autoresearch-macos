@@ -133,3 +133,22 @@ Variance is low (±0.0051), which is good — the signal is stable across folds.
 - Reverting to Exp 6 state.
 
 **Next Steps**: Try Hypothesis 5 — Seller vs Label Dimension Discrepancy (diff_l, diff_w, diff_h, max_diff). A novel axis: disagreement between seller-entered dims and label-printed dims signals uncertain package geometry. Only meaningful when has_label_dims=1.
+
+---
+
+## Experiment 8 — Seller vs Label Dimension Discrepancy
+
+**Hypothesis**: The seller enters dims at listing time; label dims are printed at purchase. When these disagree significantly, it signals uncertain or inaccurate package geometry. A seller who listed "12×8×4" but the label says "14×10×6" is likely an oversized package. `max_diff` captures the worst-case axis disagreement. Note: we safely use 0-filled label dims (prepare.py fills NaN→0) and `has_label_dims` already signals when dims are absent — so rows with no label dims will have diff=0, which is a valid neutral value.
+
+**Implementation**: Added four features (on top of Exp 6's deeper M1):
+- `diff_l = label_length - seller_input_length`
+- `diff_w = label_width - seller_input_width`
+- `diff_h = label_height - seller_input_height`
+- `max_diff = max(|diff_l|, |diff_w|, |diff_h|)`
+
+**Result**: val_metric=0.567605 (-0.000795 vs current best 0.568400). **DISCARD**
+- Folds: [0.5719, 0.5647, 0.5700, 0.5594, 0.5721]
+- The discrepancy features didn't help. Possible reasons: (1) most rows have `has_label_dims=0` so 0-filled diffs are neutral noise, diluting the signal; (2) label dims may not be predictive of oversized classification once M1 predictions are already in the feature set.
+- Reverting to Exp 6 state.
+
+**Next Steps**: Try Hypothesis 10 — Log-Transform Skewed Features. Volume features span orders of magnitude; log1p normalization may help XGBoost find better splits at the lower end of the range.
