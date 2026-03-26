@@ -224,3 +224,19 @@ Variance is low (±0.0051), which is good — the signal is stable across folds.
 - Reverting.
 
 **Next Steps**: Try a more aggressive approach — increase M2 tree count significantly WITHOUT early stopping, keeping lr=0.05. Maybe 200 trees is underfitting and 400 would be better. Or try M2 subsample reduction to 0.6 for more stochasticity.
+
+---
+
+## Experiment 13 — M2 more trees n_est=400 (same lr=0.05)
+
+**Hypothesis**: The current M2 uses 200 trees. This may be underfitting — especially with the deeper M1 now providing more informative features. Doubling to 400 trees at the same lr=0.05 should allow M2 to capture more complex interactions without changing the learning dynamics. Shallower exploration showed depth/lr changes didn't help, but simply more capacity might.
+
+**Implementation**: M2_PARAMS only:
+- `n_estimators=400` (everything else unchanged)
+
+**Result**: val_metric=0.566895 (-0.001505 vs current best). **DISCARD**
+- Folds: [0.5718, 0.5624, 0.5685, 0.5571, 0.5746]
+- More trees is worse — 400 trees overfits vs 200. The default M2 200-tree config is near the right capacity for this dataset.
+- 2 consecutive discards after pivot. Reverting.
+
+**Next Steps**: Try Hyp 9 variant — sqrt sample weighting. The default is ~9x upweighting for minority class. sqrt(9)≈3x is softer and may reduce overfit on the minority class boundary. Valid via build_sample_weights() — not scale_pos_weight.

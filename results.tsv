@@ -12,3 +12,4 @@ bc64fc6	0.567605	discard	seller vs label dim discrepancy features diff_l/w/h + m
 13e9e8e	0.519227	discard	native scale_pos_weight=9 + gamma=0.1 — wrong class upweighted (class encoding issue)
 1a2fd75	0.568368	discard	M2 shallower trees depth=4 n_est=600 lr=0.03 min_child_weight=5
 856376e	0.566657	discard	M2 low-lr=0.02 n_est=1000 early_stopping_rounds=30 logloss pivot
+b73bc79	0.566895	discard	M2 n_est=400 depth=6 lr=0.05 more trees same rate
