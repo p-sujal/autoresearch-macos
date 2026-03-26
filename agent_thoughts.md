@@ -325,4 +325,21 @@ Variance is low (±0.0051), which is good — the signal is stable across folds.
 - Folds 1 (+0.0003) and 3 (+0.0007) improved significantly. More even thresholds (0.43-0.45) suggest better calibration.
 - The gradient descent is benefiting from finer steps at depth=3. The lr=0.02 x n_est=1200 combination is working.
 
-**Next Steps**: Push lr even lower — lr=0.01 with n_est=2400. This doubles again. Runtime risk: may approach the 10-minute limit with deeper M1 + 2400 trees. Check timing.
+**Next Steps**: Push lr even lower — lr=0.01 with n_est=2000 (not 2400 — safer for runtime budget). The trend suggests lower lr at depth=3 continues to help.
+
+---
+
+## Experiment 19 — M2 depth=3 lr=0.01 n_est=2000
+
+**Hypothesis**: lr=0.02 → 0.569311. The lower-lr trend is consistent. lr=0.01 with 2000 trees (proportional: 0.02×1200 ≈ 0.01×2400 equivalent, but using 2000 for safety) should push this further. Diminishing returns expected but worth checking.
+
+**Implementation**:
+- M2: n_est=2000, depth=3, lr=0.01, min_child_weight=5, colsample_bytree=0.7
+- Keep sqrt weighting
+
+**Result**: val_metric=0.569391 (+0.000080 vs previous best 0.569311). **KEEP**
+- Folds: [0.5737, 0.5665, 0.5738, 0.5611, 0.5717], thresholds=[0.44, 0.43, 0.45, 0.46, 0.50]
+- Still improving but clearly diminishing returns. Fold 4 hit 0.5611 (best so far for that fold). Fold 5 dropped slightly (0.5725 → 0.5717).
+- Variance ±0.0049 — tightest yet.
+
+**Next Steps**: Try one more step — lr=0.008 with 2500 trees. If improvement continues we're still on a gradient; if not, the lr sweep has converged. After that, try the combination with carrier correction ratios (they didn't help alone in Exp 2, but now with the well-tuned M2 they might contribute).
