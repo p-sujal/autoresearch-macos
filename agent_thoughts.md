@@ -115,3 +115,21 @@ Variance is low (±0.0051), which is good — the signal is stable across folds.
 - The consecutive-discard counter resets to 0.
 
 **Next Steps**: Try combining deeper M1 with M2 early stopping + aucpr (Exp 5's approach was close — now that M1 is better, the combination might push further). Also consider Hypothesis 5 — Seller vs Label Dimension Discrepancy.
+
+---
+
+## Experiment 7 — Deeper M1 + M2 Early Stopping/aucpr (combination)
+
+**Hypothesis**: Exp 5 (aucpr early stopping) reached 0.567232 on the original M1. Exp 6 (deeper M1) reached 0.568400 with logloss. Now combining both: deeper M1 feeds better features into M2 which uses aucpr-guided early stopping. The deeper M1 predictions may reveal a better stopping point for aucpr than the shallower M1 did.
+
+**Implementation**: Keep deeper M1 from Exp 6, add M2 early stopping from Exp 5:
+- M1: n_est=400, depth=8, lr=0.03 (kept from Exp 6)
+- M2: n_est=1000, early_stopping_rounds=30, eval_metric=aucpr
+
+**Result**: val_metric=0.567974 (-0.000426 vs current best 0.568400). **DISCARD**
+- Folds: [0.5728, 0.5661, 0.5708, 0.5572, 0.5730]
+- Notable: fold 1 threshold jumped to 0.36 (vs 0.22 in Exp 6) — suggests aucpr stopping found a different decision boundary that pushes probability mass up. This instability hurt the mean even when individual folds were close.
+- The combination did not prove super-additive. logloss appears to be a better stopping criterion for this specific problem despite the class imbalance.
+- Reverting to Exp 6 state.
+
+**Next Steps**: Try Hypothesis 5 — Seller vs Label Dimension Discrepancy (diff_l, diff_w, diff_h, max_diff). A novel axis: disagreement between seller-entered dims and label-printed dims signals uncertain package geometry. Only meaningful when has_label_dims=1.
