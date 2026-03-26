@@ -207,3 +207,20 @@ Variance is low (±0.0051), which is good — the signal is stable across folds.
 - Analysis: Feature engineering attempts beyond dim-weight features haven't helped. Hyperparameter attempts (aucpr, shallower trees, deeper M2) are extremely close but not strictly beating Exp 6's baseline config.
 
 **PIVOT**: Shift to a radically different M2 configuration — much lower learning rate with many more trees and logloss-based early stopping. This explores a different part of hyperparameter space that hasn't been tried (Exp 5 tried aucpr with shallow M1, but not low-lr logloss with the deeper M1). Reset consecutive discard counter.
+
+---
+
+## Experiment 12 — M2 low-lr + logloss early stopping (PIVOT)
+
+**Hypothesis**: The current M2 uses lr=0.05 with 200 trees and no early stopping. A much lower lr (0.02) with 1000 tree ceiling + early stopping on logloss should find a better generalization point. logloss early stopping prevents overfitting the training fold more cleanly than fixed-tree training. Combined with the deeper M1 from Exp 6, this explores a meaningfully different operating point.
+
+**Implementation**: M2_PARAMS:
+- `n_estimators=1000, early_stopping_rounds=30, learning_rate=0.02, eval_metric=logloss`
+
+**Result**: val_metric=0.566657 (-0.001743 vs current best 0.568400). **DISCARD**
+- Folds: [0.5706, 0.5653, 0.5708, 0.5553, 0.5706]
+- Lower lr + logloss early stopping underperformed. The current M2's 200-tree / lr=0.05 config appears to be well-calibrated for this dataset. Early stopping on logloss stops before the threshold-optimized F1 is fully developed.
+- Note: fold 4 dropped further (0.5553 vs 0.5577). That fold is consistently the weakest.
+- Reverting.
+
+**Next Steps**: Try a more aggressive approach — increase M2 tree count significantly WITHOUT early stopping, keeping lr=0.05. Maybe 200 trees is underfitting and 400 would be better. Or try M2 subsample reduction to 0.6 for more stochasticity.
