@@ -1,403 +1,324 @@
 """
-One-time data preparation for autoresearch experiments.
-Downloads data shards and trains a BPE tokenizer.
+prepare.py — One-time data preparation for the AutoResearch pipeline.
+
+Loads a raw parquet file, engineers base features, encodes categoricals,
+derives targets, generates locked Stratified 5-Fold indices, and saves
+everything to prepared_data.pkl for fast, reproducible re-use by train.py.
 
 Usage:
-    python prepare.py                  # full prep (download + tokenizer)
-    python prepare.py --num-shards 8   # download only 8 shards (for testing)
-
-Data and tokenizer are stored in ~/.cache/autoresearch/.
+    python prepare.py                                  # uses default DATA_PATH
+    python prepare.py data/scan_data_01.parquet        # explicit input
+    python prepare.py data/scan_data_01.parquet prepared_data.pkl
 """
-
+import gc
 import os
-import sys
-import time
-import math
-import argparse
 import pickle
-from multiprocessing import Pool
+import sys
+import warnings
+import glob
 
-import requests
+import numpy as np
+import pandas as pd
 import pyarrow.parquet as pq
-import rustbpe
-import tiktoken
-import torch
+from sklearn.model_selection import StratifiedKFold, StratifiedShuffleSplit
+from sklearn.preprocessing import OrdinalEncoder
 
-def verify_macos_env():
-    import sys
-    if sys.platform != "darwin":
-        raise RuntimeError(f"This script requires macOS with Metal. Detected platform: {sys.platform}")
-    if not torch.backends.mps.is_available():
-        raise RuntimeError("MPS (Metal Performance Shaders) is not available. Ensure you are running on Apple Silicon with a compatible PyTorch build.")
-    print("Environment verified: macOS detected with Metal (MPS) hardware acceleration available.")
-    print()
+warnings.filterwarnings("ignore")
 
-verify_macos_env()
+# ── Config ────────────────────────────────────────────────────────────────────
+DATA_PATH        = "data/scan_data_*.parquet"
+OUTPUT_PATH      = "prepared_data.pkl"
+VOLUME_THRESHOLD = 2016
+GIRTH_THRESHOLD  = 40
+N_FOLDS          = 5
+RANDOM_STATE     = 42
 
-# ---------------------------------------------------------------------------
-# Constants (fixed, do not modify)
-# ---------------------------------------------------------------------------
+# Columns cast to float32 (all numeric columns used anywhere in the pipeline)
+NUM_COLS = [
+    "seller_input_length", "seller_input_width", "seller_input_height",
+    "label_length",        "label_width",        "label_height",
+    "label_weight_lb",
+    "scan_length",         "scan_width",          "scan_height",
+]
 
-MAX_SEQ_LEN = 2048       # context length
-TIME_BUDGET = 300        # training time budget in seconds (5 minutes)
-EVAL_TOKENS = 40 * 524288  # number of tokens for val eval
+# Categorical columns — encoded once here, reused every fold
+CAT_COLS = ["shipping_class_name", "service_class", "carrier"]
 
-# ---------------------------------------------------------------------------
-# Configuration
-# ---------------------------------------------------------------------------
+# M1 raw features (subset of NUM_COLS + CAT_COLS)
+M1_FEATURE_COLS = [
+    "seller_input_length", "seller_input_width", "seller_input_height",
+    "label_weight_lb",
+    "shipping_class_name", "service_class", "carrier",
+]
 
-CACHE_DIR = os.path.join(os.path.expanduser("~"), ".cache", "autoresearch")
-DATA_DIR = os.path.join(CACHE_DIR, "data")
-TOKENIZER_DIR = os.path.join(CACHE_DIR, "tokenizer")
-BASE_URL = "https://huggingface.co/datasets/karpathy/climbmix-400b-shuffle/resolve/main"
-MAX_SHARD = 6542 # the last datashard is shard_06542.parquet
-VAL_SHARD = MAX_SHARD  # pinned validation shard (shard_06542)
-VAL_FILENAME = f"shard_{VAL_SHARD:05d}.parquet"
-VOCAB_SIZE = 8192
+# M1 regression targets (saved as y_dims)
+M1_TARGET_COLS = ["scan_length", "scan_width", "scan_height"]
 
-# BPE split pattern (GPT-4 style, with \p{N}{1,2} instead of {1,3})
-SPLIT_PATTERN = r"""'(?i:[sdmt]|ll|ve|re)|[^\r\n\p{L}\p{N}]?+\p{L}+|\p{N}{1,2}| ?[^\s\p{L}\p{N}]++[\r\n]*|\s*[\r\n]|\s+(?!\S)|\s+"""
+# Base M2 features that don't require M1 predictions — these are pre-computed here.
+# pred_* features are computed at CV time inside train.py.
+BASE_M2_FEATURE_COLS = [
+    "seller_input_length", "seller_input_width", "seller_input_height",
+    "seller_volume", "seller_girth", "seller_max_dim",
+    "label_length",  "label_width",  "label_height",
+    "label_volume",  "label_girth",  "has_label_dims",
+    "label_weight_lb",
+    "shipping_class_name", "service_class", "carrier",
+]
 
-SPECIAL_TOKENS = [f"<|reserved_{i}|>" for i in range(4)]
-BOS_TOKEN = "<|reserved_0|>"
+# Columns that must be non-null for the row to be usable
+# label_length/width/height are optional M2 features — rows missing them are still valid
+REQUIRED_NONNULL_COLS = [
+    "seller_input_length", "seller_input_width", "seller_input_height",
+    "label_weight_lb",
+    "scan_length",         "scan_width",          "scan_height",
+    "shipping_class_name", "service_class",        "carrier",
+]
 
-# ---------------------------------------------------------------------------
-# Data download
-# ---------------------------------------------------------------------------
-
-def download_single_shard(index):
-    """Download one parquet shard with retries. Returns True on success."""
-    filename = f"shard_{index:05d}.parquet"
-    filepath = os.path.join(DATA_DIR, filename)
-    if os.path.exists(filepath):
-        return True
-
-    url = f"{BASE_URL}/{filename}"
-    max_attempts = 5
-    for attempt in range(1, max_attempts + 1):
-        try:
-            response = requests.get(url, stream=True, timeout=30)
-            response.raise_for_status()
-            temp_path = filepath + ".tmp"
-            with open(temp_path, "wb") as f:
-                for chunk in response.iter_content(chunk_size=1024 * 1024):
-                    if chunk:
-                        f.write(chunk)
-            os.rename(temp_path, filepath)
-            print(f"  Downloaded {filename}")
-            return True
-        except (requests.RequestException, IOError) as e:
-            print(f"  Attempt {attempt}/{max_attempts} failed for {filename}: {e}")
-            for path in [filepath + ".tmp", filepath]:
-                if os.path.exists(path):
-                    try:
-                        os.remove(path)
-                    except OSError:
-                        pass
-            if attempt < max_attempts:
-                time.sleep(2 ** attempt)
-    return False
+# Rows must be strictly positive in these dimension columns
+REQUIRED_POSITIVE_COLS = [
+    "seller_input_length", "seller_input_width", "seller_input_height",
+    "scan_length",         "scan_width",          "scan_height",
+]
 
 
-def download_data(num_shards, download_workers=8):
-    """Download training shards + pinned validation shard."""
-    os.makedirs(DATA_DIR, exist_ok=True)
-    num_train = min(num_shards, MAX_SHARD)
-    ids = list(range(num_train))
-    if VAL_SHARD not in ids:
-        ids.append(VAL_SHARD)
-
-    # Count what's already downloaded
-    existing = sum(1 for i in ids if os.path.exists(os.path.join(DATA_DIR, f"shard_{i:05d}.parquet")))
-    if existing == len(ids):
-        print(f"Data: all {len(ids)} shards already downloaded at {DATA_DIR}")
-        return
-
-    needed = len(ids) - existing
-    print(f"Data: downloading {needed} shards ({existing} already exist)...")
-
-    workers = max(1, min(download_workers, needed))
-    with Pool(processes=workers) as pool:
-        results = pool.map(download_single_shard, ids)
-
-    ok = sum(1 for r in results if r)
-    print(f"Data: {ok}/{len(ids)} shards ready at {DATA_DIR}")
-
-# ---------------------------------------------------------------------------
-# Tokenizer training
-# ---------------------------------------------------------------------------
-
-def list_parquet_files():
-    """Return sorted list of parquet file paths in the data directory."""
-    files = sorted(f for f in os.listdir(DATA_DIR) if f.endswith(".parquet") and not f.endswith(".tmp"))
-    return [os.path.join(DATA_DIR, f) for f in files]
+# ── Data loading ──────────────────────────────────────────────────────────────
+def load_raw(path: str) -> pd.DataFrame:
+    files = glob.glob(path)
+    print(f"  Found {len(files)} files matching {path}")
+    
+    # Strip BigQuery parquet metadata (contains 'dbdate' and NUMERIC types that
+    # pandas/numpy cannot handle) then load with date_as_object=True so that
+    # any remaining date columns come through as plain Python objects rather
+    # than triggering "TypeError: data type 'dbdate' not understood".
+    df_list = [
+        pq.read_table(f).replace_schema_metadata({}).to_pandas(date_as_object=True)
+        for f in files
+    ]
+    df = pd.concat(df_list, ignore_index=True)
+    
+    print(f"  Total rows combined: {len(df):,}")
+    return df
 
 
-def text_iterator(max_chars=1_000_000_000, doc_cap=10_000):
-    """Yield documents from training split (all shards except pinned val shard)."""
-    parquet_paths = [p for p in list_parquet_files() if not p.endswith(VAL_FILENAME)]
-    nchars = 0
-    for filepath in parquet_paths:
-        pf = pq.ParquetFile(filepath)
-        for rg_idx in range(pf.num_row_groups):
-            rg = pf.read_row_group(rg_idx)
-            for text in rg.column("text").to_pylist():
-                doc = text[:doc_cap] if len(text) > doc_cap else text
-                nchars += len(doc)
-                yield doc
-                if nchars >= max_chars:
-                    return
+# ── Numeric casting to float32 ────────────────────────────────────────────────
+def cast_numerics(df: pd.DataFrame) -> pd.DataFrame:
+    for col in NUM_COLS:
+        if col in df.columns:
+            df[col] = pd.to_numeric(df[col], errors="coerce").astype("float32")
+    return df
 
 
-def train_tokenizer():
-    """Train BPE tokenizer using rustbpe, save as tiktoken pickle."""
-    tokenizer_pkl = os.path.join(TOKENIZER_DIR, "tokenizer.pkl")
-    token_bytes_path = os.path.join(TOKENIZER_DIR, "token_bytes.pt")
-
-    if os.path.exists(tokenizer_pkl) and os.path.exists(token_bytes_path):
-        print(f"Tokenizer: already trained at {TOKENIZER_DIR}")
-        return
-
-    os.makedirs(TOKENIZER_DIR, exist_ok=True)
-
-    parquet_files = list_parquet_files()
-    if len(parquet_files) < 2:
-        print("Tokenizer: need at least 2 data shards (1 train + 1 val). Download more data first.")
-        sys.exit(1)
-
-    # --- Train with rustbpe ---
-    print("Tokenizer: training BPE tokenizer...")
-    t0 = time.time()
-
-    tokenizer = rustbpe.Tokenizer()
-    vocab_size_no_special = VOCAB_SIZE - len(SPECIAL_TOKENS)
-    tokenizer.train_from_iterator(text_iterator(), vocab_size_no_special, pattern=SPLIT_PATTERN)
-
-    # Build tiktoken encoding from trained merges
-    pattern = tokenizer.get_pattern()
-    mergeable_ranks = {bytes(k): v for k, v in tokenizer.get_mergeable_ranks()}
-    tokens_offset = len(mergeable_ranks)
-    special_tokens = {name: tokens_offset + i for i, name in enumerate(SPECIAL_TOKENS)}
-    enc = tiktoken.Encoding(
-        name="rustbpe",
-        pat_str=pattern,
-        mergeable_ranks=mergeable_ranks,
-        special_tokens=special_tokens,
-    )
-
-    # Save tokenizer
-    with open(tokenizer_pkl, "wb") as f:
-        pickle.dump(enc, f)
-
-    t1 = time.time()
-    print(f"Tokenizer: trained in {t1 - t0:.1f}s, saved to {tokenizer_pkl}")
-
-    # --- Build token_bytes lookup for BPB evaluation ---
-    print("Tokenizer: building token_bytes lookup...")
-    special_set = set(SPECIAL_TOKENS)
-    token_bytes_list = []
-    for token_id in range(enc.n_vocab):
-        token_str = enc.decode([token_id])
-        if token_str in special_set:
-            token_bytes_list.append(0)
-        else:
-            token_bytes_list.append(len(token_str.encode("utf-8")))
-    token_bytes_tensor = torch.tensor(token_bytes_list, dtype=torch.int32)
-    torch.save(token_bytes_tensor, token_bytes_path)
-    print(f"Tokenizer: saved token_bytes to {token_bytes_path}")
-
-    # Sanity check
-    test = "Hello world! Numbers: 123. Unicode: 你好"
-    encoded = enc.encode_ordinary(test)
-    decoded = enc.decode(encoded)
-    assert decoded == test, f"Tokenizer roundtrip failed: {test!r} -> {decoded!r}"
-    print(f"Tokenizer: sanity check passed (vocab_size={enc.n_vocab})")
-
-# ---------------------------------------------------------------------------
-# Runtime utilities (imported by train.py)
-# ---------------------------------------------------------------------------
-
-class Tokenizer:
-    """Minimal tokenizer wrapper. Training is handled above."""
-
-    def __init__(self, enc):
-        self.enc = enc
-        self.bos_token_id = enc.encode_single_token(BOS_TOKEN)
-
-    @classmethod
-    def from_directory(cls, tokenizer_dir=TOKENIZER_DIR):
-        with open(os.path.join(tokenizer_dir, "tokenizer.pkl"), "rb") as f:
-            enc = pickle.load(f)
-        return cls(enc)
-
-    def get_vocab_size(self):
-        return self.enc.n_vocab
-
-    def get_bos_token_id(self):
-        return self.bos_token_id
-
-    def encode(self, text, prepend=None, num_threads=8):
-        if prepend is not None:
-            prepend_id = prepend if isinstance(prepend, int) else self.enc.encode_single_token(prepend)
-        if isinstance(text, str):
-            ids = self.enc.encode_ordinary(text)
-            if prepend is not None:
-                ids.insert(0, prepend_id)
-        elif isinstance(text, list):
-            ids = self.enc.encode_ordinary_batch(text, num_threads=num_threads)
-            if prepend is not None:
-                for row in ids:
-                    row.insert(0, prepend_id)
-        else:
-            raise ValueError(f"Invalid input type: {type(text)}")
-        return ids
-
-    def decode(self, ids):
-        return self.enc.decode(ids)
+# ── Target derivation ─────────────────────────────────────────────────────────
+def derive_target(df: pd.DataFrame) -> pd.DataFrame:
+    df["scan_volume"] = df["scan_length"] * df["scan_width"] * df["scan_height"]
+    df["scan_girth"]  = df["scan_length"] + df["scan_width"]  + df["scan_height"]
+    # Normalise carrier_billing_account for case-insensitive SOYO check
+    billing = df["carrier_billing_account"].str.upper()
+    df["is_shipped_with_Mercari"] = (
+        (df["scan_volume"] <= VOLUME_THRESHOLD) &
+        (df["scan_girth"]  <= GIRTH_THRESHOLD) &
+        (billing != "SOYO")
+    ).astype("int8")
+    return df
 
 
-def get_token_bytes(device="cpu"):
-    path = os.path.join(TOKENIZER_DIR, "token_bytes.pt")
-    with open(path, "rb") as f:
-        return torch.load(f, map_location=device)
+# ── Derived base features ─────────────────────────────────────────────────────
+def engineer_base_features(df: pd.DataFrame) -> pd.DataFrame:
+    df["seller_volume"]  = (
+        df["seller_input_length"] *
+        df["seller_input_width"]  *
+        df["seller_input_height"]
+    ).astype("float32")
+    df["seller_girth"]   = (
+        df["seller_input_length"] +
+        df["seller_input_width"]  +
+        df["seller_input_height"]
+    ).astype("float32")
+    df["seller_max_dim"] = df[
+        ["seller_input_length", "seller_input_width", "seller_input_height"]
+    ].max(axis=1).astype("float32")
 
+    # has_label_dims: 1 if label dims are present, 0 if missing.
+    # Makes the "missing" signal explicit rather than hidden in NaN structure.
+    df["has_label_dims"] = df["label_length"].notna().astype("float32")
 
-def _document_batches(split, tokenizer_batch_size=128):
-    """Infinite iterator over document batches from parquet files."""
-    parquet_paths = list_parquet_files()
-    assert len(parquet_paths) > 0, "No parquet files found. Run prepare.py first."
-    val_path = os.path.join(DATA_DIR, VAL_FILENAME)
-    if split == "train":
-        parquet_paths = [p for p in parquet_paths if p != val_path]
+    if all(c in df.columns for c in ["label_length", "label_width", "label_height"]):
+        # Fill NaN with 0 for ALL label dim columns so X_base is fully finite.
+        # has_label_dims=0 is the clean signal for "no label dims"; the 0-filled
+        # values prevent silent NaN propagation in feature interactions.
+        for col in ["label_length", "label_width", "label_height"]:
+            df[col] = df[col].fillna(0).astype("float32")
+        df["label_volume"] = (
+            df["label_length"] * df["label_width"] * df["label_height"]
+        ).astype("float32")
+        df["label_girth"]  = (
+            df["label_length"] + df["label_width"] + df["label_height"]
+        ).astype("float32")
     else:
-        parquet_paths = [val_path]
-    epoch = 1
-    while True:
-        for filepath in parquet_paths:
-            pf = pq.ParquetFile(filepath)
-            for rg_idx in range(pf.num_row_groups):
-                rg = pf.read_row_group(rg_idx)
-                batch = rg.column('text').to_pylist()
-                for i in range(0, len(batch), tokenizer_batch_size):
-                    yield batch[i:i+tokenizer_batch_size], epoch
-        epoch += 1
+        for col in ["label_length", "label_width", "label_height",
+                    "label_volume", "label_girth"]:
+            df[col] = np.float32(0)
+    return df
 
 
-def make_dataloader(tokenizer, B, T, split, buffer_size=1000):
+# ── Cleaning ──────────────────────────────────────────────────────────────────
+def clean(df: pd.DataFrame) -> pd.DataFrame:
+    before = len(df)
+    df = df.dropna(subset=[c for c in REQUIRED_NONNULL_COLS if c in df.columns])
+    df = df[(df[REQUIRED_POSITIVE_COLS] > 0).all(axis=1)]
+    df = df.reset_index(drop=True)
+    print(f"  Rows after cleaning: {len(df):,}  (dropped {before - len(df):,})")
+    return df
+
+
+# ── Main preparation ──────────────────────────────────────────────────────────
+def prepare(data_path: str = DATA_PATH, output_path: str = OUTPUT_PATH) -> dict:
+    print("\n── Step 1: Load raw data ────────────────────────────────────────────")
+    df = load_raw(data_path)
+
+    print("\n── Step 2: Cast numerics to float32 ─────────────────────────────────")
+    df = cast_numerics(df)
+
+    print("\n── Step 3: Derive target ─────────────────────────────────────────────")
+    df = derive_target(df)
+
+    print("\n── Step 4: Engineer base features ───────────────────────────────────")
+    df = engineer_base_features(df)
+
+    print("\n── Step 5: Clean rows ────────────────────────────────────────────────")
+    df = clean(df)
+
+    n_rows = len(df)
+    n_oversized = int((df["is_shipped_with_Mercari"] == 0).sum())
+    print(f"  Class balance — Fits Mercari: {n_rows - n_oversized:,} "
+          f"({(n_rows - n_oversized)/n_rows*100:.1f}%) | "
+          f"Oversized: {n_oversized:,} ({n_oversized/n_rows*100:.1f}%)")
+
+    print("\n── Step 6: Encode categoricals ──────────────────────────────────────")
+    # Save raw strings BEFORE encoding — train.py re-fits encoder per fold to prevent leakage
+    cat_raw = df[CAT_COLS].astype(str).values          # (n, 3) object array, preserved for CV
+    enc = OrdinalEncoder(handle_unknown="use_encoded_value", unknown_value=-1)
+    df[CAT_COLS] = enc.fit_transform(df[CAT_COLS].astype(str)).astype("float32")
+    print(f"  Encoded: {CAT_COLS}  (raw strings saved separately for per-fold re-encoding)")
+
+    print("\n── Step 7: Build feature matrices ───────────────────────────────────")
+    # X_m1: features fed into Model 1 (regression)
+    X_m1 = df[M1_FEATURE_COLS].values.astype("float32")
+
+    # X_base: pre-computable Model 2 features (no pred_* columns yet)
+    available_base = [c for c in BASE_M2_FEATURE_COLS if c in df.columns]
+    X_base = df[available_base].values.astype("float32")
+
+    # Regression targets (scan dims)
+    y_dims = df[M1_TARGET_COLS].values.astype("float32")
+
+    # Classification target
+    y_class = df["is_shipped_with_Mercari"].values.astype("int8")
+
+    # Column positions of CAT_COLS within each feature matrix (for per-fold re-encoding)
+    m1_cat_indices   = [M1_FEATURE_COLS.index(c)  for c in CAT_COLS if c in M1_FEATURE_COLS]
+    base_cat_indices = [available_base.index(c)   for c in CAT_COLS if c in available_base]
+
+    print(f"  X_m1   shape: {X_m1.shape}   cat cols at indices {m1_cat_indices}")
+    print(f"  X_base shape: {X_base.shape}  cat cols at indices {base_cat_indices}")
+    print(f"  y_dims shape: {y_dims.shape}")
+    print(f"  y_class shape: {y_class.shape}")
+
+    print("\n── Step 8: Generate locked Stratified 5-Fold indices ────────────────")
+    skf = StratifiedKFold(n_splits=N_FOLDS, shuffle=True, random_state=RANDOM_STATE)
+    folds = []
+    for fold_i, (train_val_idx, test_idx) in enumerate(skf.split(X_base, y_class)):
+        # Each fold gets its own seed so inner val splits are independently randomised
+        sss = StratifiedShuffleSplit(
+            n_splits=1, test_size=0.2, random_state=RANDOM_STATE + fold_i
+        )
+        tr_rel, val_rel = next(sss.split(X_base[train_val_idx], y_class[train_val_idx]))
+        train_idx = train_val_idx[tr_rel]
+        val_idx   = train_val_idx[val_rel]
+        folds.append((train_idx.copy(), val_idx.copy(), test_idx.copy()))
+    for i, (tr, val, te) in enumerate(folds):
+        os_rate = (y_class[te] == 0).mean() * 100
+        print(f"  Fold {i+1}: train={len(tr):,}  val={len(val):,}  test={len(te):,}  "
+              f"oversized-in-test={os_rate:.1f}%")
+
+    print("\n── Step 9: Free raw dataframe from memory ───────────────────────────")
+    del df
+    gc.collect()
+    print("  Raw dataframe freed.")
+
+    artifact = {
+        # Feature matrices
+        "X_m1":            X_m1,
+        "X_base":          X_base,
+        "m1_feature_names": M1_FEATURE_COLS,
+        "base_feature_names": available_base,
+        # Targets
+        "y_dims":          y_dims,         # shape (n, 3): scan_length/width/height
+        "y_class":         y_class,        # shape (n,):   is_shipped_with_Mercari
+        "dim_target_names": M1_TARGET_COLS,
+        # Fold indices
+        "folds":           folds,          # list of (train_idx, val_idx, test_idx)
+        # Categorical encoding — raw strings for per-fold re-encoding in train.py
+        "cat_raw":           cat_raw,          # (n, 3) object array — raw strings pre-encoding
+        "m1_cat_indices":    m1_cat_indices,   # positions of CAT_COLS in X_m1
+        "base_cat_indices":  base_cat_indices, # positions of CAT_COLS in X_base
+        # Encoder fitted on full dataset — kept for inspection / inference use only
+        "encoder":         enc,
+        "cat_cols":        CAT_COLS,
+        # Thresholds used for target definition
+        "volume_threshold": VOLUME_THRESHOLD,
+        "girth_threshold":  GIRTH_THRESHOLD,
+        # Metadata
+        "meta": {
+            "n_rows":       n_rows,
+            "n_folds":      N_FOLDS,
+            "n_oversized":  n_oversized,
+            "oversized_pct": round(n_oversized / n_rows * 100, 2),
+            "source_file":  data_path,
+        },
+    }
+
+    print(f"\n── Step 10: Save to {output_path} ────────────────────────────────────")
+    with open(output_path, "wb") as f:
+        pickle.dump(artifact, f, protocol=5)
+    size_mb = os.path.getsize(output_path) / 1024 / 1024
+    print(f"  Saved {output_path}  ({size_mb:.1f} MB)")
+
+    return artifact
+
+
+# ── Public API for train.py ───────────────────────────────────────────────────
+def get_cv_folds(pkl_path: str = OUTPUT_PATH) -> dict:
     """
-    BOS-aligned dataloader with best-fit packing.
-    Every row starts with BOS. Documents packed using best-fit to minimize cropping.
-    When no document fits remaining space, crops shortest doc to fill exactly.
-    100% utilization (no padding).
+    Load prepared data and return a dict with everything train.py needs.
+
+    Returns
+    -------
+    dict with keys:
+        X_m1               float32 array (n, m1_features)
+        X_base             float32 array (n, base_features)  — all finite, no NaN
+        y_dims             float32 array (n, 3) — scan_length/width/height
+        y_class            int8 array (n,)      — is_shipped_with_Mercari
+        folds              list of (train_idx, val_idx, test_idx) — N_FOLDS tuples
+        cat_raw            object array (n, 3)  — raw categorical strings for per-fold encoding
+        m1_cat_indices     list[int] — positions of CAT_COLS in X_m1
+        base_cat_indices   list[int] — positions of CAT_COLS in X_base
+        encoder            OrdinalEncoder fitted on full dataset (for inspection only)
+        m1_feature_names   list[str]
+        base_feature_names list[str]
+        dim_target_names   list[str]
+        cat_cols           list[str]
+        meta               dict — n_rows, n_folds, oversized_pct, source_file
     """
-    assert split in ["train", "val"]
-    row_capacity = T + 1
-    batches = _document_batches(split)
-    bos_token = tokenizer.get_bos_token_id()
-    doc_buffer = []
-    epoch = 1
+    with open(pkl_path, "rb") as f:
+        return pickle.load(f)
 
-    def refill_buffer():
-        nonlocal epoch
-        doc_batch, epoch = next(batches)
-        token_lists = tokenizer.encode(doc_batch, prepend=bos_token)
-        doc_buffer.extend(token_lists)
 
-    # Detect device
-    device = "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"
-
-    # Pre-allocate buffers: [inputs (B*T) | targets (B*T)]
-    row_buffer = torch.empty((B, row_capacity), dtype=torch.long)
-    cpu_buffer = torch.empty(2 * B * T, dtype=torch.long, pin_memory=(device=="cuda"))
-    gpu_buffer = torch.empty(2 * B * T, dtype=torch.long, device=device)
-    cpu_inputs = cpu_buffer[:B * T].view(B, T)
-    cpu_targets = cpu_buffer[B * T:].view(B, T)
-    inputs = gpu_buffer[:B * T].view(B, T)
-    targets = gpu_buffer[B * T:].view(B, T)
-
-    while True:
-        for row_idx in range(B):
-            pos = 0
-            while pos < row_capacity:
-                while len(doc_buffer) < buffer_size:
-                    refill_buffer()
-
-                remaining = row_capacity - pos
-
-                # Find largest doc that fits entirely
-                best_idx = -1
-                best_len = 0
-                for i, doc in enumerate(doc_buffer):
-                    doc_len = len(doc)
-                    if doc_len <= remaining and doc_len > best_len:
-                        best_idx = i
-                        best_len = doc_len
-
-                if best_idx >= 0:
-                    doc = doc_buffer.pop(best_idx)
-                    row_buffer[row_idx, pos:pos + len(doc)] = torch.tensor(doc, dtype=torch.long)
-                    pos += len(doc)
-                else:
-                    # No doc fits — crop shortest to fill remaining
-                    shortest_idx = min(range(len(doc_buffer)), key=lambda i: len(doc_buffer[i]))
-                    doc = doc_buffer.pop(shortest_idx)
-                    row_buffer[row_idx, pos:pos + remaining] = torch.tensor(doc[:remaining], dtype=torch.long)
-                    pos += remaining
-
-        cpu_inputs.copy_(row_buffer[:, :-1])
-        cpu_targets.copy_(row_buffer[:, 1:])
-        gpu_buffer.copy_(cpu_buffer, non_blocking=True)
-        yield inputs, targets, epoch
-
-# ---------------------------------------------------------------------------
-# Evaluation (DO NOT CHANGE — this is the fixed metric)
-# ---------------------------------------------------------------------------
-
-@torch.no_grad()
-def evaluate_bpb(model, tokenizer, batch_size):
-    """
-    Bits per byte (BPB): vocab size-independent evaluation metric.
-    Sums per-token cross-entropy (in nats), sums target byte lengths,
-    then converts nats/byte to bits/byte. Special tokens (byte length 0)
-    are excluded from both sums.
-    Uses fixed MAX_SEQ_LEN so results are comparable across configs.
-    """
-    device = next(model.parameters()).device
-    token_bytes = get_token_bytes(device=device)
-    val_loader = make_dataloader(tokenizer, batch_size, MAX_SEQ_LEN, "val")
-    steps = EVAL_TOKENS // (batch_size * MAX_SEQ_LEN)
-    total_nats = 0.0
-    total_bytes = 0
-    for _ in range(steps):
-        x, y, _ = next(val_loader)
-        loss_flat = model(x, y, reduction='none').view(-1)
-        y_flat = y.view(-1)
-        nbytes = token_bytes[y_flat]
-        mask = nbytes > 0
-        total_nats += (loss_flat * mask).sum().item()
-        total_bytes += nbytes.sum().item()
-    return total_nats / (math.log(2) * total_bytes)
-
-# ---------------------------------------------------------------------------
-# Main
-# ---------------------------------------------------------------------------
-
+# ── CLI ───────────────────────────────────────────────────────────────────────
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Prepare data and tokenizer for autoresearch")
-    parser.add_argument("--num-shards", type=int, default=10, help="Number of training shards to download (-1 = all). Val shard is always pinned.")
-    parser.add_argument("--download-workers", type=int, default=8, help="Number of parallel download workers")
-    args = parser.parse_args()
-
-    num_shards = MAX_SHARD if args.num_shards == -1 else args.num_shards
-
-    print(f"Cache directory: {CACHE_DIR}")
-    print()
-
-    # Step 1: Download data
-    download_data(num_shards, download_workers=args.download_workers)
-    print()
-
-    # Step 2: Train tokenizer
-    train_tokenizer()
-    print()
-    print("Done! Ready to train.")
+    data_path   = sys.argv[1] if len(sys.argv) > 1 else DATA_PATH
+    output_path = sys.argv[2] if len(sys.argv) > 2 else OUTPUT_PATH
+    prepare(data_path, output_path)
+    print("\nDone. Import with:")
+    print("  from prepare import get_cv_folds")
+    print(f"  data = get_cv_folds('{output_path}')")
