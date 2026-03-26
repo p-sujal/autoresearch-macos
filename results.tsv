@@ -5,3 +5,4 @@ commit	val_metric	status	description
 c527b6b	0.565909	discard	add vol_margin + girth_margin + vol_ratio + girth_ratio threshold proximity features
 524b170	0.566763	discard	add density + pred_density weight density features
 31dd437	0.567232	discard	M2 early stopping n_est=1000 early_stopping_rounds=30 eval_metric=aucpr
+7e4e6a1	0.568400	keep	deeper M1 n_est=400 depth=8 lr=0.03

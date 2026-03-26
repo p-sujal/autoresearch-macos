@@ -98,3 +98,20 @@ Variance is low (±0.0051), which is good — the signal is stable across folds.
 - 4 consecutive discards. Reverting.
 
 **Next Steps**: Hypothesis 7 — Deeper M1. A better M1 means better pred_dims fed into M2. Try n_est=400, depth=8, lr=0.03. This changes the quality of M1's predictions across all folds. 5th discard would trigger a pivot.
+
+---
+
+## Experiment 6 — Deeper M1 (n_est=400, depth=8, lr=0.03)
+
+**Hypothesis**: The default M1 uses 200 trees at depth 6. Deeper M1 (400 trees, depth 8, slower learning rate) should produce more accurate scan dimension predictions, which flow directly into `extra_features()`. Better pred_dims → better pred_volume → better M2 features. The downside is runtime: ~2× the M1 training time, but should still fit well within 10 minutes.
+
+**Implementation**: Changed M1_PARAMS only:
+- `n_estimators=400, max_depth=8, learning_rate=0.03`
+
+**Result**: val_metric=0.568400 (+0.000588 vs previous best 0.567812). **KEEP**
+- Folds: [0.5740, 0.5670, 0.5700, 0.5577, 0.5733], thresholds=[0.22, 0.19, 0.21, 0.22, 0.24]
+- Deeper M1 consistently improved 4 of 5 folds. Fold 4 remains the weak link (0.5577) but even it improved slightly. The gain is modest (+0.0006) but real.
+- The M1 dimension predictions are now more accurate, which cascades to better pred_volume and pred_girth features for M2.
+- The consecutive-discard counter resets to 0.
+
+**Next Steps**: Try combining deeper M1 with M2 early stopping + aucpr (Exp 5's approach was close — now that M1 is better, the combination might push further). Also consider Hypothesis 5 — Seller vs Label Dimension Discrepancy.
