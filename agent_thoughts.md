@@ -349,3 +349,17 @@
 
 **Pre-run expectation**: Likely worse than 0.359020 (0.03 seems to be the sweet spot), but confirms it.
 
+**Result**: 0.362720 — KEEP (+0.003700). lr=0.04 beats lr=0.03! Learning rate sweet spot is at 0.04, not 0.03. The lr landscape: 0.02: 0.348, 0.03: 0.359, 0.04: 0.363, 0.05 (with older config ≈0.359). Optimal is near 0.04. best_val_metric = 0.362720.
+
+**Next Steps**: Try n_estimators=2000 with lr=0.04 to give more headroom. Or try lr=0.045.
+
+---
+
+## Experiment 26 — n_estimators=2000 with lr=0.04
+
+**Hypothesis**: With lr=0.04, n_estimators=1500 may not be enough ceiling. Increasing to 2000 with early stopping gives more room to find the aucpr optimum.
+
+**Implementation**: Change n_estimators=1500→2000. Keep lr=0.04 and all other winning params.
+
+**Pre-run expectation**: Marginal improvement if 1500 was the ceiling constraint.
+
