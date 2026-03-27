@@ -409,3 +409,19 @@ Variance is low (±0.0051), which is good — the signal is stable across folds.
 - Reverting.
 
 **Next Steps**: The subsample dimension is converged at 0.6. Try adding carrier correction features (Exp 2 discarded on old M2 config — with better-tuned M2 they might now contribute). Or try a higher min_child_weight (currently 5) — maybe 8 or 10 further prevents minority-class overfitting.
+
+---
+
+## Experiment 24 — min_child_weight=10
+
+**Hypothesis**: Current min_child_weight=5 prevents splits that would affect fewer than 5 samples. With the minority class at ~10% of training (~24k rows in each fold's train), increasing to 10 requires any split to cover at least 10 minority samples, preventing fine-grained boundary fitting that may not generalize. This directly addresses fold 4's persistent weakness.
+
+**Implementation**:
+- M2: min_child_weight=10 (was 5), everything else unchanged
+
+**Result**: val_metric=0.569147 (-0.000671 vs current best). **DISCARD**
+- Folds: [0.5748, 0.5665, 0.5730, 0.5589, 0.5724] — fold 4 DROPPED to 0.5589 (was 0.5627)
+- Higher min_child_weight restricts too many valid splits. min_child_weight=5 is the right level.
+- 2 consecutive discards. Reverting.
+
+**Next Steps**: Try adding carrier correction ratios (Exp 2 discarded on old untuned M2). The well-tuned config might use them better. Or try M1 with subsample/colsample tuning. Or a mild gamma tweak.

@@ -23,3 +23,4 @@ e872ec8	0.569391	keep	M2 depth=3 lr=0.01 n_est=2000 lower lr continued
 ada5590	0.569288	discard	M2 add reg_alpha=0.1 L1 regularization
 fcfd668	0.569818	keep	M2 subsample=0.6 more stochasticity per tree
 112aa0d	0.568178	discard	M2 subsample=0.5 colsample_bytree=0.6 too much stochasticity
+c2b99d1	0.569147	discard	M2 min_child_weight=10 too restrictive
