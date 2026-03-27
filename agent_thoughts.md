@@ -669,3 +669,31 @@
 **Implementation**: Change rsm=0.8→0.9. Keep all other winning params.
 
 **Pre-run expectation**: Incremental gain likely, but may plateau or decrease.
+
+**Result**: 0.367381 — DISCARD. rsm=0.9 worse than 0.8. rsm sweet spot confirmed at 0.8. Pattern: 0.7→0.731, 0.8→0.733, 0.9→0.367. More features actually hurt — rsm=0.8 provides the right balance between feature selection regularization and sufficient feature candidates for each symmetric level.
+
+**Next Steps**: Focus on remaining CatBoost levers. Try subsample tuning around 0.75 (try 0.8). With rsm fixed at 0.8, subsample=0.8 might work better (XGB's collapse at subsample=0.8 was XGB-specific, not CatBoost-specific).
+
+---
+
+## Experiment 49 — CatBoost subsample=0.8
+
+**Hypothesis**: XGB collapsed at subsample=0.8 due to XGB-specific gradient estimation. CatBoost's ordered boosting handles row sampling differently. subsample=0.8 (more rows) may generalize differently — less variance from fewer excluded samples. Different algorithm, different sweet spot.
+
+**Implementation**: Change subsample=0.75→0.8. Keep rsm=0.8, depth=6, lr=0.04, iterations=500, weight=2.0.
+
+**Pre-run expectation**: Unknown — subsample interaction with CatBoost's algorithm is different from XGB.
+
+**Result**: 0.377883 — KEEP! New best (+0.004609). subsample=0.8 works better than 0.75 for CatBoost — XGB-specific collapse doesn't transfer. More rows per tree improves CatBoost's ordered boosting. Fold 3 hit 0.4305!
+
+**Next Steps**: Continue subsample sweep. Try subsample=0.85.
+
+---
+
+## Experiment 50 — CatBoost subsample=0.85
+
+**Hypothesis**: subsample=0.75→0.8 gave +0.005. Pattern: more rows helps CatBoost up to a point. Try subsample=0.85 to find the sweet spot.
+
+**Implementation**: Change subsample=0.8→0.85. Keep all other winning params.
+
+**Pre-run expectation**: May continue improving or plateau/decline. Need to find the exact sweet spot.

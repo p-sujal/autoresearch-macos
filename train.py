@@ -82,8 +82,8 @@ approach.CLASSIFIER_PARAMS = dict(
     iterations          = 500,
     depth               = 6,
     learning_rate       = 0.04,
-    rsm                 = 0.9,      # continue rsm sweep: 0.7→0.731, 0.8→0.733, try 0.9
-    subsample           = 0.75,     # row sampling (requires bootstrap_type=Bernoulli)
+    rsm                 = 0.8,      # sweet spot: 0.7→0.731, 0.8→0.733, 0.9→0.367 (too sparse)
+    subsample           = 0.8,      # try more rows per tree (XGB collapsed here but CatBoost may differ)
     bootstrap_type      = "Bernoulli",
     random_seed         = 42,
     verbose             = 0,

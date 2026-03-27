@@ -48,3 +48,5 @@ c33b5d5	0.367800	discard	grow_policy=lossguide max_leaves=64 (identical result, 
 15125e3	0.363908	discard	CatBoost l2_leaf_reg=1 (worse than default=3, more regularization needed)
 e8100ac	0.371338	discard	CatBoost depth=7 (symmetric trees still overfit at depth=7, depth=6 optimal)
 6cc1d1f	0.373274	keep	CatBoost rsm=0.8 (more features per symmetric split, variance drops to ±0.029, +0.000173)
+a88f7f4	0.367381	discard	CatBoost rsm=0.9 (too many features, rsm=0.8 is sweet spot)
+38c1202	0.377883	keep	CatBoost subsample=0.8 (CatBoost handles row sampling differently than XGB, +0.005)
