@@ -33,3 +33,4 @@ ea9814a	0.362720	discard	n_estimators=2000 (same as 1500, early stopping converg
 df20207	0.358777	discard	colsample_bytree=0.75 (0.7 still optimal, no gain from 0.75)
 ce2da73	0.210542	discard	weight=2.5 (collapsed with lr=0.04 config, weight=2.0 is sharp boundary)
 55bbadd	0.367800	keep	subsample=0.75 (sweet spot shifted from 0.7, +0.004)
+02b5046	0.214590	discard	subsample=0.8 (collapsed, 0.75 confirmed as peak)

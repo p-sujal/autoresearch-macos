@@ -459,3 +459,17 @@
 
 **Pre-run expectation**: Probably worse (we know 0.8 was worse than 0.7 with old config), but worth confirming with current config.
 
+**Result**: 0.214590 ±0.176 — DISCARD. Collapsed. subsample=0.75 is confirmed as the peak. Summary: 0.6: collapsed, 0.7: 0.364, 0.75: 0.368 (peak), 0.8: collapsed. Do not exceed 0.75 for subsample.
+
+**Next Steps**: Try colsample_bytree=0.65 (between 0.6 which collapsed in old config and 0.7 which works). With the improved config (subsample=0.75, lr=0.04, min_child=4), colsample=0.65 may now be stable.
+
+---
+
+## Experiment 34 — colsample_bytree=0.65
+
+**Hypothesis**: colsample=0.6 collapsed with the old config (lr=0.05, min_child=3, subsample=0.7). With the improved config, 0.65 may be stable and provide a better balance than 0.7.
+
+**Implementation**: Change colsample_bytree=0.7→0.65. Keep subsample=0.75.
+
+**Pre-run expectation**: Could improve slightly. Risk of stability issues but 0.65 is more moderate than 0.6.
+
