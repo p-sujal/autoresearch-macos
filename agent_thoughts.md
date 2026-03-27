@@ -571,3 +571,31 @@
 **Implementation**: CLASSIFIER_PARAMS architecture="catboost", iterations=500, depth=6, learning_rate=0.04, random_seed=42, verbose=0 (no auto_class_weights). Return weight=2.0 from build_sample_weights.
 
 **Pre-run expectation**: If _catboost_compat supports sample_weight, this may produce reasonable probabilities. CatBoost is the last algorithm to try.
+
+**Result**: 0.363636 — DISCARD (current best 0.367800, delta=-0.004164). Explicit sample_weight=2.0 fixes the calibration — thresholds are 0.54-0.79 (healthy range, not stuck at 0.10). Fold 1 hit 0.4103! But variance is high (±0.033) and mean falls -0.004 below threshold. CatBoost's base config is competitive.
+
+**Next Steps**: Add column sampling (rsm=0.7) and row sampling (subsample=0.75) to mirror the winning XGB regularization. These were critical for XGB (+0.015 for subsample). CatBoost needs bootstrap_type="Bernoulli" to enable subsample.
+
+---
+
+## Experiment 42 — CatBoost rsm=0.7 subsample=0.75 (mirror XGB regularization)
+
+**Hypothesis**: The winning XGB uses colsample_bytree=0.7 and subsample=0.75. CatBoost's equivalents are rsm (column sampling) and subsample (with bootstrap_type="Bernoulli"). Applying the same regularization level may reduce the high variance (±0.033) and lift the mean F1. Reducing overfitting via sampling is the most natural next step.
+
+**Implementation**: Add rsm=0.7, subsample=0.75, bootstrap_type="Bernoulli" to the CatBoost params. Keep depth=6, lr=0.04, iterations=500, weight=2.0.
+
+**Pre-run expectation**: If variance drops and variance-adjusted mean rises, this should push above 0.367800.
+
+**Result**: 0.373101 — KEEP! New best (previous 0.367800). rsm=0.7 + subsample=0.75 + bootstrap_type=Bernoulli reduces overfitting and pushes mean F1 +0.005. Fold 1 hit 0.4205. Variance still high (±0.035). CatBoost now leads over XGB.
+
+**Next Steps**: Increase iterations (500 may not be converged). CatBoost symmetric trees are generally slower per iteration but may need more. Try 1000 iterations to see if the model is still learning.
+
+---
+
+## Experiment 43 — CatBoost iterations=1000 (check convergence)
+
+**Hypothesis**: 500 iterations may not be enough for CatBoost with learning_rate=0.04 (less than the XGB 1500 used with early stopping). Increasing to 1000 may help the model converge properly. Without early stopping, CatBoost runs the full iteration count so we should check if more trees help.
+
+**Implementation**: Change iterations=500→1000. Keep all other params.
+
+**Pre-run expectation**: If model is underfit, F1 should increase. If overfit, F1 may decrease.

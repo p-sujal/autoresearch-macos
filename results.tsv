@@ -41,3 +41,5 @@ c33b5d5	0.367800	discard	grow_policy=lossguide max_leaves=64 (identical result, 
 894d54f	0.284127	discard	LGBM sqrt weights n_estimators=500 (no aucpr early stopping, can't match XGB)
 55ee4ae	0.220335	discard	Random Forest balanced_subsample max_features=0.7 (bagging ensemble far below XGB)
 8d6b5f2	0.194911	discard	CatBoost auto_class_weights=Balanced (threshold collapsed at 0.10, poor calibration)
+0e71a81	0.363636	discard	CatBoost explicit weight=2.0 depth=6 lr=0.04 (competitive but -0.004 below XGB best)
+8598a3e	0.373101	keep	CatBoost rsm=0.7 subsample=0.75 bootstrap=Bernoulli (new best, beats XGB +0.005)
