@@ -46,8 +46,23 @@ NUM_COLS = [
     "scan_length",         "scan_width",          "scan_height",
 ]
 
-# Categorical columns — encoded once here, reused every fold
+# Optional numeric columns — included in X_base only if present in the downloaded data.
+# To activate: add these columns to the BigQuery download query and re-run prepare.py.
+OPTIONAL_NUM_COLS = [
+    "label_min_weight_lb",       # minimum weight for the chosen shipping class
+    "max_suggested_weight_lb",   # suggested class ceiling shown to seller
+    "min_suggested_weight_lb",   # suggested class floor shown to seller
+]
+
+# Categorical columns — saved as raw strings; re-encoded per fold in train.py to prevent leakage
 CAT_COLS = ["shipping_class_name", "service_class", "carrier"]
+
+# Optional categorical columns — encoded globally here (not per fold).
+# Geographic features; low target-leakage risk so global encoding is acceptable.
+# zip_code_from is derived to zip3_from (3-digit SCF zone) in engineer_base_features().
+OPTIONAL_CAT_COLS = [
+    "state_from",    # seller's state (~50 unique values)
+]
 
 # M1 raw features (subset of NUM_COLS + CAT_COLS)
 M1_FEATURE_COLS = [
@@ -59,13 +74,27 @@ M1_FEATURE_COLS = [
 # M1 regression targets (saved as y_dims)
 M1_TARGET_COLS = ["scan_length", "scan_width", "scan_height"]
 
-# Base M2 features that don't require M1 predictions — these are pre-computed here.
-# pred_* features are computed at CV time inside train.py.
+# Base listing-time features — shared across all three modeling approaches:
+#   Approach A (seller-direct):  use X_base as-is, no M1 predictions added
+#   Approach B (M1 + rules):     use X_m1 for M1; apply soyo_thresholds to M1 output
+#   Approach C (M1 + M2):        use X_m1 for M1; X_base + M1 predictions for M2
+# Optional columns (OPTIONAL_NUM_COLS, OPTIONAL_CAT_COLS, derived) are appended
+# dynamically at build time if present in the loaded data.
 BASE_M2_FEATURE_COLS = [
+    # Seller-reported dims
     "seller_input_length", "seller_input_width", "seller_input_height",
+    # Seller-derived volumetric
     "seller_volume", "seller_girth", "seller_max_dim",
-    "label_length",  "label_width",  "label_height",
-    "label_volume",  "label_girth",  "has_label_dims",
+    "seller_dim_wt", "seller_dim_wt_ratio",
+    # Threshold proximity — signed distance from each SOYO rule at listing time
+    # (positive = within threshold, negative = already exceeds)
+    "margin_to_max_dim", "margin_to_volume", "margin_to_weight_oz",
+    # Hard flags: seller dims exceed threshold regardless of M1 correction
+    "seller_exceeds_max_dim", "seller_exceeds_volume",
+    # Label dims (0-filled when absent; has_label_dims is the explicit indicator)
+    "label_length", "label_width", "label_height",
+    "label_volume", "label_girth", "has_label_dims",
+    # Weight and shipping metadata
     "label_weight_lb",
     "shipping_class_name", "service_class", "carrier",
 ]
@@ -107,7 +136,7 @@ def load_raw(path: str) -> pd.DataFrame:
 
 # ── Numeric casting to float32 ────────────────────────────────────────────────
 def cast_numerics(df: pd.DataFrame) -> pd.DataFrame:
-    for col in NUM_COLS:
+    for col in NUM_COLS + OPTIONAL_NUM_COLS:
         if col in df.columns:
             df[col] = pd.to_numeric(df[col], errors="coerce").astype("float32")
     return df
@@ -140,6 +169,7 @@ def derive_target(df: pd.DataFrame) -> pd.DataFrame:
 
 # ── Derived base features ─────────────────────────────────────────────────────
 def engineer_base_features(df: pd.DataFrame) -> pd.DataFrame:
+    # ── Seller-reported dim derivatives ───────────────────────────────────────
     df["seller_volume"]  = (
         df["seller_input_length"] *
         df["seller_input_width"]  *
@@ -154,6 +184,7 @@ def engineer_base_features(df: pd.DataFrame) -> pd.DataFrame:
         ["seller_input_length", "seller_input_width", "seller_input_height"]
     ].max(axis=1).astype("float32")
 
+    # ── Label dims (optional; 0-filled when absent) ────────────────────────────
     # has_label_dims: 1 if label dims are present, 0 if missing.
     # Makes the "missing" signal explicit rather than hidden in NaN structure.
     df["has_label_dims"] = df["label_length"].notna().astype("float32")
@@ -174,6 +205,41 @@ def engineer_base_features(df: pd.DataFrame) -> pd.DataFrame:
         for col in ["label_length", "label_width", "label_height",
                     "label_volume", "label_girth"]:
             df[col] = np.float32(0)
+
+    # ── Threshold proximity features ───────────────────────────────────────────
+    # Signed distance from each SOYO threshold using seller-reported values.
+    # Positive = within threshold (safe), negative = already exceeds at listing time.
+    df["margin_to_max_dim"]   = (SOYO_DIM_THRESHOLD    - df["seller_max_dim"]).astype("float32")
+    df["margin_to_volume"]    = (SOYO_VOLUME_THRESHOLD  - df["seller_volume"]).astype("float32")
+    df["margin_to_weight_oz"] = (SOYO_WEIGHT_OZ_THRESHOLD - df["label_weight_lb"] * 16).astype("float32")
+
+    # Hard binary flags: seller dims already exceed threshold →
+    # package is deterministic SOYO even before any M1 correction.
+    df["seller_exceeds_max_dim"] = (df["seller_max_dim"] > SOYO_DIM_THRESHOLD).astype("float32")
+    df["seller_exceeds_volume"]  = (df["seller_volume"]  > SOYO_VOLUME_THRESHOLD).astype("float32")
+
+    # ── DIM weight features ────────────────────────────────────────────────────
+    # Carriers bill by max(actual_weight, dim_weight). dim_wt_ratio encodes
+    # how "light for size" a package is — high ratio = suspect oversized.
+    df["seller_dim_wt"]       = (df["seller_volume"] / 139).astype("float32")
+    df["seller_dim_wt_ratio"] = (df["seller_dim_wt"] / (df["label_weight_lb"] + 1e-3)).astype("float32")
+
+    # ── Optional: shipping class boundary features ─────────────────────────────
+    # Available only if label_min_weight_lb is in the downloaded data.
+    if "label_min_weight_lb" in df.columns:
+        df["weight_class_ratio"] = (
+            df["label_weight_lb"] / (df["label_min_weight_lb"] + 1e-3)
+        ).astype("float32")
+        df["weight_above_min"] = (
+            df["label_weight_lb"] - df["label_min_weight_lb"]
+        ).astype("float32")
+
+    # ── Optional: geographic features ─────────────────────────────────────────
+    # Available only if zip_code_from is in the downloaded data.
+    # Truncated to 3-digit SCF zone to reduce cardinality (~40k zips → ~1k zones).
+    if "zip_code_from" in df.columns:
+        df["zip3_from"] = df["zip_code_from"].astype(str).str[:3].fillna("000")
+
     return df
 
 
@@ -215,20 +281,46 @@ def prepare(data_path: str = DATA_PATH, output_path: str = OUTPUT_PATH) -> dict:
     cat_raw = df[CAT_COLS].astype(str).values          # (n, 3) object array, preserved for CV
     enc = OrdinalEncoder(handle_unknown="use_encoded_value", unknown_value=-1)
     df[CAT_COLS] = enc.fit_transform(df[CAT_COLS].astype(str)).astype("float32")
-    print(f"  Encoded: {CAT_COLS}  (raw strings saved separately for per-fold re-encoding)")
+    print(f"  Encoded (per-fold re-encodable): {CAT_COLS}")
+
+    # Encode optional categorical columns globally — geographic, low leakage risk.
+    # These are NOT added to cat_raw so train.py's per-fold re-encoding is unaffected.
+    opt_cats_present = [
+        c for c in OPTIONAL_CAT_COLS + (["zip3_from"] if "zip_code_from" in df.columns else [])
+        if c in df.columns
+    ]
+    if opt_cats_present:
+        enc_opt = OrdinalEncoder(handle_unknown="use_encoded_value", unknown_value=-1)
+        df[opt_cats_present] = enc_opt.fit_transform(
+            df[opt_cats_present].astype(str)
+        ).astype("float32")
+        print(f"  Encoded (global, optional): {opt_cats_present}")
+    else:
+        enc_opt = None
+        print("  No optional categorical columns present in data.")
 
     print("\n── Step 7: Build feature matrices ───────────────────────────────────")
-    # X_m1: features fed into Model 1 (regression)
+    # X_m1: features fed into Model 1 (regression) — unchanged
     X_m1 = df[M1_FEATURE_COLS].values.astype("float32")
 
-    # X_base: pre-computable Model 2 features (no pred_* columns yet)
-    available_base = [c for c in BASE_M2_FEATURE_COLS if c in df.columns]
+    # X_base: all listing-time features, shared across Approaches A, B, and C.
+    #   Approach A uses X_base directly (no M1 predictions).
+    #   Approach C passes X_base to extra_features() in train.py, which appends M1 predictions.
+    # Start with the fixed base columns, then append optional derived columns present in data.
+    optional_derived = []
+    if "weight_class_ratio" in df.columns:
+        optional_derived += ["weight_class_ratio", "weight_above_min"]
+    if "max_suggested_weight_lb" in df.columns:
+        optional_derived += ["max_suggested_weight_lb", "min_suggested_weight_lb"]
+    optional_derived += opt_cats_present
+
+    available_base = [c for c in BASE_M2_FEATURE_COLS if c in df.columns] + optional_derived
     X_base = df[available_base].values.astype("float32")
 
-    # Regression targets (scan dims)
+    # Regression targets (scan dims — M1 supervision signal for Approaches B and C)
     y_dims = df[M1_TARGET_COLS].values.astype("float32")
 
-    # Classification target
+    # Classification target (all approaches)
     y_class = df["is_shipped_with_Mercari"].values.astype("int8")
 
     # Column positions of CAT_COLS within each feature matrix (for per-fold re-encoding)
@@ -237,6 +329,8 @@ def prepare(data_path: str = DATA_PATH, output_path: str = OUTPUT_PATH) -> dict:
 
     print(f"  X_m1   shape: {X_m1.shape}   cat cols at indices {m1_cat_indices}")
     print(f"  X_base shape: {X_base.shape}  cat cols at indices {base_cat_indices}")
+    if optional_derived:
+        print(f"  Optional columns in X_base: {optional_derived}")
     print(f"  y_dims shape: {y_dims.shape}")
     print(f"  y_class shape: {y_class.shape}")
 
@@ -263,35 +357,47 @@ def prepare(data_path: str = DATA_PATH, output_path: str = OUTPUT_PATH) -> dict:
     print("  Raw dataframe freed.")
 
     artifact = {
-        # Feature matrices
-        "X_m1":            X_m1,
-        "X_base":          X_base,
-        "m1_feature_names": M1_FEATURE_COLS,
+        # ── Feature matrices ──────────────────────────────────────────────────
+        "X_m1":               X_m1,    # (n, m1_features) — M1 regression input
+        "X_base":             X_base,  # (n, base_features) — all listing-time features
+        "m1_feature_names":   M1_FEATURE_COLS,
         "base_feature_names": available_base,
-        # Targets
-        "y_dims":          y_dims,         # shape (n, 3): scan_length/width/height
-        "y_class":         y_class,        # shape (n,):   is_shipped_with_Mercari
+        # ── Targets ───────────────────────────────────────────────────────────
+        "y_dims":          y_dims,    # (n, 3) float32 — scan_length/width/height (M1 target)
+        "y_class":         y_class,   # (n,)   int8    — 0=SOYO, 1=fits (M2/classifier target)
         "dim_target_names": M1_TARGET_COLS,
-        # Fold indices
-        "folds":           folds,          # list of (train_idx, val_idx, test_idx)
-        # Categorical encoding — raw strings for per-fold re-encoding in train.py
-        "cat_raw":           cat_raw,          # (n, 3) object array — raw strings pre-encoding
+        # ── Fold indices ──────────────────────────────────────────────────────
+        "folds": folds,               # list of (train_idx, val_idx, test_idx)
+        # ── Categorical encoding ──────────────────────────────────────────────
+        "cat_raw":           cat_raw,          # (n, 3) object — raw strings for per-fold re-encoding
         "m1_cat_indices":    m1_cat_indices,   # positions of CAT_COLS in X_m1
         "base_cat_indices":  base_cat_indices, # positions of CAT_COLS in X_base
-        # Encoder fitted on full dataset — kept for inspection / inference use only
-        "encoder":         enc,
-        "cat_cols":        CAT_COLS,
-        # Thresholds used for target definition
-        "soyo_volume_threshold":   SOYO_VOLUME_THRESHOLD,
-        "soyo_dim_threshold":      SOYO_DIM_THRESHOLD,
-        "soyo_weight_oz_threshold": SOYO_WEIGHT_OZ_THRESHOLD,
-        # Metadata
+        "encoder":           enc,              # global OrdinalEncoder (inspection / inference only)
+        "encoder_optional":  enc_opt,          # global encoder for optional cat cols (or None)
+        "cat_cols":          CAT_COLS,
+        "optional_cat_cols": opt_cats_present,
+        # ── SOYO thresholds ───────────────────────────────────────────────────
+        # Used for: target derivation (all approaches) and Approach B's
+        # deterministic threshold check on M1-predicted dimensions.
+        "soyo_thresholds": {
+            "volume_in3":  SOYO_VOLUME_THRESHOLD,   # scan_l × scan_w × scan_h > this
+            "max_dim_in":  SOYO_DIM_THRESHOLD,      # max(scan_l, scan_w, scan_h) > this
+            "weight_oz":   SOYO_WEIGHT_OZ_THRESHOLD, # label_weight_lb × 16 > this
+        },
+        # ── Approach routing ──────────────────────────────────────────────────
+        "approach_support": {
+            "A_seller_direct":  "X_base only — no M1 predictions; use seller dims + threshold proximity features",
+            "B_m1_plus_rules":  "X_m1 → M1 regression → apply soyo_thresholds to predicted dims",
+            "C_m1_plus_m2":     "X_m1 → M1 regression → X_base + pred_dims for M2 classifier",
+        },
+        # ── Metadata ──────────────────────────────────────────────────────────
         "meta": {
             "n_rows":      n_rows,
             "n_folds":     N_FOLDS,
             "n_soyo":      n_soyo,
             "soyo_pct":    round(n_soyo / n_rows * 100, 2),
             "source_file": data_path,
+            "optional_cols_present": optional_derived,
         },
     }
 
@@ -312,20 +418,28 @@ def get_cv_folds(pkl_path: str = OUTPUT_PATH) -> dict:
     Returns
     -------
     dict with keys:
-        X_m1               float32 array (n, m1_features)
-        X_base             float32 array (n, base_features)  — all finite, no NaN
-        y_dims             float32 array (n, 3) — scan_length/width/height
-        y_class            int8 array (n,)      — is_shipped_with_Mercari
-        folds              list of (train_idx, val_idx, test_idx) — N_FOLDS tuples
-        cat_raw            object array (n, 3)  — raw categorical strings for per-fold encoding
-        m1_cat_indices     list[int] — positions of CAT_COLS in X_m1
-        base_cat_indices   list[int] — positions of CAT_COLS in X_base
-        encoder            OrdinalEncoder fitted on full dataset (for inspection only)
-        m1_feature_names   list[str]
-        base_feature_names list[str]
-        dim_target_names   list[str]
-        cat_cols           list[str]
-        meta               dict — n_rows, n_folds, soyo_pct, source_file
+        X_m1                float32 array (n, m1_features) — M1 regression input
+        X_base              float32 array (n, base_features) — all listing-time features,
+                            all finite (no NaN). Supports all three modeling approaches:
+                              A: use directly (seller dims + threshold proximity features)
+                              B: use X_m1 for M1; apply soyo_thresholds to M1 output
+                              C: use X_m1 for M1; X_base + pred_dims for M2 classifier
+        y_dims              float32 array (n, 3) — scan_length/width/height (M1 target)
+        y_class             int8 array (n,) — 0=SOYO, 1=fits Mercari (classifier target)
+        folds               list of (train_idx, val_idx, test_idx) — N_FOLDS tuples
+        cat_raw             object array (n, 3) — raw categorical strings for per-fold re-encoding
+        m1_cat_indices      list[int] — positions of CAT_COLS in X_m1
+        base_cat_indices    list[int] — positions of CAT_COLS in X_base
+        encoder             OrdinalEncoder fitted on full dataset (inspection / inference only)
+        encoder_optional    OrdinalEncoder for optional cat cols, or None if absent
+        cat_cols            list[str] — the 3 main categorical columns
+        optional_cat_cols   list[str] — optional categorical columns present in this dataset
+        soyo_thresholds     dict — volume_in3, max_dim_in, weight_oz thresholds
+        approach_support    dict — human-readable routing notes per approach
+        m1_feature_names    list[str]
+        base_feature_names  list[str]
+        dim_target_names    list[str]
+        meta                dict — n_rows, n_folds, soyo_pct, source_file, optional_cols_present
     """
     with open(pkl_path, "rb") as f:
         return pickle.load(f)
