@@ -187,3 +187,17 @@
 
 **Pre-run expectation**: Could beat 0.352095 — synthetic minority examples give denser coverage. Risk: SMOTE with 250k+ training rows may be slow.
 
+**Result**: 0.276294 — DISCARD. SMOTE creates out-of-distribution synthetic points for tabular threshold features — XGBoost doesn't benefit from artificial augmentation near the SOYO boundaries. Resampling direction fully exhausted (undersampling: 0.218, SMOTE: 0.276). The original data distribution is the right training distribution.
+
+**Next Steps**: Probe weighting regime. sqrt(9)≈3x won over 9x. Try explicit weight=4.0 (between 3 and 9) to find if 3x is the floor or if there's a sweet spot in 3-4x range.
+
+---
+
+## Experiment 14 — Explicit weight=4.0
+
+**Hypothesis**: sqrt gives ~3x weighting, which beat 9x. The optimal is somewhere in 3-9x range. Testing weight=4.0 (slightly above sqrt) to see if there's more room above 3x.
+
+**Implementation**: Change build_sample_weights to return np.where(y_cl_tr == 0, 4.0, 1.0). Remove SMOTE. Keep winning CLASSIFIER_PARAMS.
+
+**Pre-run expectation**: May improve slightly over 0.352095, or confirm 3x is the sweet spot.
+
