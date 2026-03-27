@@ -543,3 +543,17 @@
 
 **Pre-run expectation**: Unknown — completely fresh algorithm. RF often underperforms XGB on tabular data but worth trying to break the ceiling.
 
+
+**Result**: 0.220335 — DISCARD. RF significantly underperforms XGB (0.22 vs 0.37). Bagging ensembles fundamentally weaker than gradient boosting on this tabular imbalanced problem. RF direction abandoned.
+
+**Next Steps**: Try CatBoost — a gradient boosting algorithm with symmetric tree growth and ordered boosting. It handles class imbalance via auto_class_weights or scale_pos_weight. Unlike XGB, CatBoost uses oblivious trees (all leaves at a level split on the same feature), which may generalize differently on the threshold-proximity features. This is the last major boosting algorithm to try.
+
+---
+
+## Experiment 40 — CatBoost with auto_class_weights
+
+**Hypothesis**: CatBoost uses symmetric (oblivious) trees and a different regularization approach than XGB. Its "ordered boosting" technique reduces prediction shift. auto_class_weights="Balanced" handles the imbalance natively. With similar hyperparams to the winning XGB config (depth=6, lr=0.04), CatBoost may find a different decision boundary. Return None from build_sample_weights to avoid double-counting with auto_class_weights.
+
+**Implementation**: CLASSIFIER_PARAMS with architecture="catboost", iterations=500, depth=6, learning_rate=0.04, auto_class_weights="Balanced", random_seed=42, verbose=0. Return None from build_sample_weights.
+
+**Pre-run expectation**: Unknown — fresh algorithm. CatBoost sometimes beats XGB on categorical-heavy tabular data.

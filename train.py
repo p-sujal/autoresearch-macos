@@ -78,19 +78,13 @@ approach.M2_PARAMS = dict(
 
 # approach_a uses CLASSIFIER_PARAMS — early stopping with aucpr (minority-class aware)
 approach.CLASSIFIER_PARAMS = dict(
-    architecture          = "xgb",
-    n_estimators          = 1500,
-    early_stopping_rounds = 50,
-    max_depth             = 6,
-    learning_rate         = 0.04,
-    subsample             = 0.75,
-    colsample_bytree      = 0.7,
-    min_child_weight      = 4,
-    eval_metric           = "aucpr",
-    random_state          = 42,
-    n_jobs                = -1,
-    verbosity             = 0,
-    device                = "cpu",
+    architecture        = "catboost",
+    iterations          = 500,
+    depth               = 6,
+    learning_rate       = 0.04,
+    auto_class_weights  = "Balanced",
+    random_seed         = 42,
+    verbose             = 0,
 )
 
 
@@ -110,7 +104,7 @@ def build_sample_weights(y_cl_tr: np.ndarray) -> np.ndarray:
       Do NOT combine both or the imbalance correction is applied twice.
     - class 0 = oversized (minority), class 1 = fits Mercari (majority)
     """
-    return np.where(y_cl_tr == 0, 2.0, 1.0).astype("float32")
+    return None  # auto_class_weights="Balanced" handles imbalance natively
 
 
 approach.build_sample_weights = build_sample_weights
