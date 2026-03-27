@@ -403,13 +403,27 @@ Given the extreme 601:1 imbalance, model choice and imbalance handling are the d
 
 #### Model 2 — SOYO Classifier
 
-**Input** (pre-computed base features from `prepare.py` + M1 predictions from within the fold):
-- Seller dims + derived: `seller_volume`, `seller_girth`, `seller_max_dim`
-- Label dims + derived: `label_volume`, `label_girth`, `has_label_dims`
-  - `label_length/width/height` and their derivatives are 0-filled when absent in the source data
-  - `has_label_dims` (1.0 / 0.0) is the explicit indicator of whether label dims were recorded
-- M1 predicted scan dims (added in `extra_features()` inside `train.py`)
-- `label_weight_lb`, `shipping_class_name`, `service_class`, `carrier`
+**Input** — `X_base` (23 columns, all pre-computed in `prepare.py`) plus M1-predicted scan dims appended per fold in `extra_features()`:
+
+| Group | Columns | Notes |
+|---|---|---|
+| Seller-reported dims | `seller_input_length/width/height` | Raw listing-time inputs |
+| Seller-derived volumetric | `seller_volume`, `seller_girth`, `seller_max_dim` | |
+| DIM weight | `seller_dim_wt`, `seller_dim_wt_ratio` | Carrier billing signal; dim_wt_ratio was +55% of mar27 gains |
+| Threshold proximity | `margin_to_max_dim`, `margin_to_volume`, `margin_to_weight_oz` | Signed distance from each SOYO rule; negative = already exceeds at listing |
+| Hard SOYO flags | `seller_exceeds_max_dim`, `seller_exceeds_volume` | Binary; true = deterministic SOYO regardless of M1 |
+| Label dims | `label_length/width/height`, `label_volume`, `label_girth`, `has_label_dims` | 0-filled when absent; `has_label_dims` is the explicit indicator |
+| Weight + metadata | `label_weight_lb`, `shipping_class_name`, `service_class`, `carrier` | |
+| M1 predictions | `pred_l`, `pred_w`, `pred_h`, `pred_volume`, `pred_girth` | Added in `extra_features()` inside `train.py` |
+
+**Optional columns** (appended to X_base automatically when present in downloaded data):
+
+| Column | Derived from | Requires in query |
+|---|---|---|
+| `weight_class_ratio`, `weight_above_min` | `label_min_weight_lb` | `label_min_weight_lb` |
+| `max_suggested_weight_lb`, `min_suggested_weight_lb` | Direct | Same columns |
+| `zip3_from` | First 3 digits of `zip_code_from` | `zip_code_from` |
+| `state_from` | Direct | `state_from` |
 
 **Output**: Binary SOYO prediction + probability score
 
@@ -430,12 +444,20 @@ The classification threshold is swept from 0.10 to 0.90 per fold to find the val
 1. Loads and concatenates all `data/scan_data_*.parquet` files
 2. Casts numeric columns to `float32`
 3. Derives the target variable using the three physical thresholds (volume, single dimension, weight) — `carrier_billing_account` is not used as a label signal; voluntary SOYO rows (within thresholds, billing=`'SOYO'`) are labeled 1 (fits)
-4. Engineers base features: `seller_volume`, `seller_girth`, `seller_max_dim`; `has_label_dims` indicator (1.0 / 0.0); `label_length/width/height` filled with 0 when absent; `label_volume`, `label_girth`
+4. Engineers base features (all listing-time, pre-computed for all three approaches):
+   - **Seller volumetric**: `seller_volume`, `seller_girth`, `seller_max_dim`
+   - **DIM weight**: `seller_dim_wt = seller_volume / 139`, `seller_dim_wt_ratio = seller_dim_wt / label_weight_lb`
+   - **Threshold proximity** (signed distance from each SOYO rule — negative = already exceeds at listing time): `margin_to_max_dim`, `margin_to_volume`, `margin_to_weight_oz`
+   - **Hard SOYO flags**: `seller_exceeds_max_dim`, `seller_exceeds_volume` (binary; package is deterministic SOYO regardless of M1 correction)
+   - **Label dims**: `label_length/width/height` 0-filled when absent; `has_label_dims` indicator (1.0 / 0.0); `label_volume`, `label_girth`
+   - **Optional** (activated when columns are present in the downloaded data): `weight_class_ratio`, `weight_above_min` (from `label_min_weight_lb`); `zip3_from` (from `zip_code_from`); `state_from`
 5. Cleans rows — two filters applied sequentially:
    - **Null drop** (~1,200 rows): drops rows missing any required non-null column (`seller_input_*`, `scan_*`, `label_weight_lb`, categorical cols). Rows with null `label_length/width/height` are **kept** and handled via 0-fill + `has_label_dims`.
    - **Positive filter**: drops rows where any seller or scan dimension is zero or negative. The current download query uses `LEAST(...) > 0`, so 0 rows are dropped in practice. This filter remains as a safety net if the data is re-downloaded with a looser query.
 6. Saves raw categorical strings separately for per-fold re-encoding; global `OrdinalEncoder` is saved in the artifact for inspection only — **actual encoding happens per fold inside `train.py`** to prevent leakage
-7. Builds feature matrices `X_m1` (M1 inputs) and `X_base` (M2 base inputs, excluding M1-predicted columns)
+7. Builds feature matrices:
+   - `X_m1` (7 cols): M1 regression inputs — seller dims + weight + shipping metadata
+   - `X_base` (23 cols on current data, more with optional cols): all listing-time features shared across all three approaches. Approach A uses it directly; Approach C appends M1 predictions per fold inside `train.py`. Includes `soyo_thresholds` dict in artifact for Approach B's deterministic threshold check.
 8. Generates **locked Stratified 5-Fold indices** — each fold splits into train (~64%) / val (~16%) / test (~20%); indices are frozen for the entire experiment run
 9. Saves everything to `prepared_data.pkl`
 
