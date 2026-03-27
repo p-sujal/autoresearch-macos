@@ -1,2 +1,4 @@
 commit	val_metric	status	description
 a4cd3e2	0.007882	keep	control baseline (deterministic SOYO rule)
+4ff444c	0.255442	keep	approach_a + SVM baseline
+5deb959	0.218241	discard	undersample majority ratio=5 (too much data discarded, hurt boundary)
