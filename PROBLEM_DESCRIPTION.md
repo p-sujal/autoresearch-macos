@@ -97,31 +97,40 @@ The pipeline uses two models: **M1** (dimension correction regressor) and **M2**
 
 ## Target Variable
 
-### Actual SOYO Business Rules
+### Forced vs. Voluntary SOYO
 
-A package triggers SOYO if it exceeds **any** of the following thresholds (checked against carrier-scanned dimensions and label weight):
+Not every `carrier_billing_account = 'SOYO'` row represents a package that *had* to ship on its own. Some verified sellers voluntarily use their own carrier even when their package is within Mercari's thresholds. This creates two distinct populations:
 
-| Threshold | Value |
-|---|---|
-| Max volume | 12,376 in³ (`scan_length × scan_width × scan_height`) |
-| Max single dimension | 45 in (any of `scan_length`, `scan_width`, `scan_height`) |
-| Max weight | 1,600 oz (`label_weight_lb × 16`) |
+| Type | Dimensions | Billing account | Correct label |
+|---|---|---|---|
+| **Forced SOYO** | Exceeds at least one threshold | `'SOYO'` or otherwise | SOYO = 1 |
+| **Voluntary SOYO** | Within all thresholds | `'SOYO'` | SOYO = 0 |
+| **Shipped with Mercari** | Within all thresholds | Not `'SOYO'` | SOYO = 0 |
 
-A package that triggered SOYO also appears as `carrier_billing_account = 'SOYO'` in the data, regardless of whether its dimensions technically exceed the thresholds — this column is the authoritative ground truth signal.
+The model's goal is to predict **forced SOYO** — whether the package physically cannot go through Mercari's service. Voluntary SOYO is seller behavior the model cannot and should not try to predict. Training on voluntary SOYO rows as positives would add label noise and teach the model the wrong thing.
+
+`carrier_billing_account` is therefore **not used** as a label signal. The label is derived exclusively from the three physical thresholds below.
+
+### SOYO Thresholds
+
+A package is SOYO if it exceeds **any** of the following (checked against carrier-scanned dimensions and label weight):
+
+| Threshold | Column(s) | Value |
+|---|---|---|
+| Max volume | `scan_length × scan_width × scan_height` | > 12,376 in³ |
+| Max single dimension | `max(scan_length, scan_width, scan_height)` | > 45 in |
+| Max weight | `label_weight_lb × 16` | > 1,600 oz |
 
 ### Label Definition
 
 ```
-soyo = True   if  carrier_billing_account = 'SOYO'
-               OR  scan_volume > 12,376 in³
-               OR  max(scan_length, scan_width, scan_height) > 45 in
-               OR  label_weight_lb × 16 > 1,600 oz
-     = False  otherwise  (package shipped successfully through Mercari)
+is_shipped_with_Mercari = 0  (SOYO)   if  scan_length × scan_width × scan_height > 12,376
+                                        OR  max(scan_length, scan_width, scan_height) > 45
+                                        OR  label_weight_lb × 16 > 1,600
+                         = 1  (fits)   otherwise
 ```
 
-`carrier_billing_account` is normalised to uppercase before comparison. All conditions are defined and frozen in `prepare.py`.
-
-> **Note on current implementation**: The `prepare.py` in this repo derives the target using p92-approximated dimension thresholds (scan_volume ≤ 2,016 in³, scan_girth ≤ 40 in) in addition to the `carrier_billing_account = 'SOYO'` flag. The p92 thresholds are a proxy for the actual business rules above and should be replaced with the exact values in a future iteration of `prepare.py`.
+Encoding: **0 = SOYO** (minority, positive class for F1), **1 = fits Mercari** (majority). All conditions are defined and frozen in `prepare.py`.
 
 **Class distribution** (all 300k downloaded rows retained):
 - Ships with Mercari / non-SOYO (`False`): **90.77%** (272,316)
@@ -185,7 +194,7 @@ The classification threshold is swept from 0.10 to 0.90 per fold to find the val
 
 1. Loads and concatenates all `data/scan_data_*.parquet` files
 2. Casts numeric columns to `float32`
-3. Derives the target variable — packages with `carrier_billing_account = 'SOYO'` (case-insensitive) **or** exceeding the dimension/weight thresholds are labelled SOYO (`True`)
+3. Derives the target variable using the three physical thresholds (volume, single dimension, weight) — `carrier_billing_account` is not used as a label signal; voluntary SOYO rows (within thresholds, billing=`'SOYO'`) are labeled 1 (fits)
 4. Engineers base features: `seller_volume`, `seller_girth`, `seller_max_dim`; `has_label_dims` indicator (1.0 / 0.0); `label_length/width/height` filled with 0 when absent; `label_volume`, `label_girth`
 5. Cleans rows — two filters applied sequentially:
    - **Null drop** (~1,200 rows): drops rows missing any required non-null column (`seller_input_*`, `scan_*`, `label_weight_lb`, categorical cols). Rows with null `label_length/width/height` are **kept** and handled via 0-fill + `has_label_dims`.

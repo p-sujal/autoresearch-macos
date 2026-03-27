@@ -28,10 +28,15 @@ warnings.filterwarnings("ignore")
 # ── Config ────────────────────────────────────────────────────────────────────
 DATA_PATH        = "data/scan_data_*.parquet"
 OUTPUT_PATH      = "prepared_data.pkl"
-VOLUME_THRESHOLD = 2016
-GIRTH_THRESHOLD  = 40
 N_FOLDS          = 5
 RANDOM_STATE     = 42
+
+# SOYO physical thresholds — a package is SOYO (label=0) if it exceeds ANY of these.
+# Voluntary SOYO (seller chose own carrier but package fits) is labeled 1 (fits).
+# carrier_billing_account is NOT used as a label signal — only these thresholds are.
+SOYO_VOLUME_THRESHOLD  = 12376   # cubic inches:  scan_l × scan_w × scan_h
+SOYO_DIM_THRESHOLD     = 45      # inches:         max single scan dimension
+SOYO_WEIGHT_OZ_THRESHOLD = 1600  # ounces:         label_weight_lb × 16
 
 # Columns cast to float32 (all numeric columns used anywhere in the pipeline)
 NUM_COLS = [
@@ -110,15 +115,26 @@ def cast_numerics(df: pd.DataFrame) -> pd.DataFrame:
 
 # ── Target derivation ─────────────────────────────────────────────────────────
 def derive_target(df: pd.DataFrame) -> pd.DataFrame:
-    df["scan_volume"] = df["scan_length"] * df["scan_width"] * df["scan_height"]
-    df["scan_girth"]  = df["scan_length"] + df["scan_width"]  + df["scan_height"]
-    # Normalise carrier_billing_account for case-insensitive SOYO check
-    billing = df["carrier_billing_account"].str.upper()
-    df["is_shipped_with_Mercari"] = (
-        (df["scan_volume"] <= VOLUME_THRESHOLD) &
-        (df["scan_girth"]  <= GIRTH_THRESHOLD) &
-        (billing != "SOYO")
-    ).astype("int8")
+    """
+    Label = 0 (SOYO) if the package exceeds ANY physical threshold.
+    Label = 1 (fits Mercari) otherwise — including voluntary SOYO rows where
+    the seller chose their own carrier but the package is within all thresholds.
+
+    carrier_billing_account is intentionally NOT used here: it conflates forced
+    SOYO (threshold exceeded) with voluntary SOYO (seller preference), which
+    would add label noise and teach the model seller behavior instead of physics.
+    """
+    scan_volume  = df["scan_length"] * df["scan_width"] * df["scan_height"]
+    scan_max_dim = df[["scan_length", "scan_width", "scan_height"]].max(axis=1)
+    weight_oz    = df["label_weight_lb"] * 16
+
+    soyo = (
+        (scan_volume  > SOYO_VOLUME_THRESHOLD) |
+        (scan_max_dim > SOYO_DIM_THRESHOLD)    |
+        (weight_oz    > SOYO_WEIGHT_OZ_THRESHOLD)
+    )
+    # Encoding: 0 = SOYO (minority, positive class for F1), 1 = fits Mercari
+    df["is_shipped_with_Mercari"] = (~soyo).astype("int8")
     return df
 
 
@@ -189,10 +205,10 @@ def prepare(data_path: str = DATA_PATH, output_path: str = OUTPUT_PATH) -> dict:
     df = clean(df)
 
     n_rows = len(df)
-    n_oversized = int((df["is_shipped_with_Mercari"] == 0).sum())
-    print(f"  Class balance — Fits Mercari: {n_rows - n_oversized:,} "
-          f"({(n_rows - n_oversized)/n_rows*100:.1f}%) | "
-          f"Oversized: {n_oversized:,} ({n_oversized/n_rows*100:.1f}%)")
+    n_soyo = int((df["is_shipped_with_Mercari"] == 0).sum())
+    print(f"  Class balance — Fits Mercari: {n_rows - n_soyo:,} "
+          f"({(n_rows - n_soyo)/n_rows*100:.1f}%) | "
+          f"SOYO: {n_soyo:,} ({n_soyo/n_rows*100:.1f}%)")
 
     print("\n── Step 6: Encode categoricals ──────────────────────────────────────")
     # Save raw strings BEFORE encoding — train.py re-fits encoder per fold to prevent leakage
@@ -237,9 +253,9 @@ def prepare(data_path: str = DATA_PATH, output_path: str = OUTPUT_PATH) -> dict:
         val_idx   = train_val_idx[val_rel]
         folds.append((train_idx.copy(), val_idx.copy(), test_idx.copy()))
     for i, (tr, val, te) in enumerate(folds):
-        os_rate = (y_class[te] == 0).mean() * 100
+        soyo_rate = (y_class[te] == 0).mean() * 100
         print(f"  Fold {i+1}: train={len(tr):,}  val={len(val):,}  test={len(te):,}  "
-              f"oversized-in-test={os_rate:.1f}%")
+              f"soyo-in-test={soyo_rate:.1f}%")
 
     print("\n── Step 9: Free raw dataframe from memory ───────────────────────────")
     del df
@@ -266,15 +282,16 @@ def prepare(data_path: str = DATA_PATH, output_path: str = OUTPUT_PATH) -> dict:
         "encoder":         enc,
         "cat_cols":        CAT_COLS,
         # Thresholds used for target definition
-        "volume_threshold": VOLUME_THRESHOLD,
-        "girth_threshold":  GIRTH_THRESHOLD,
+        "soyo_volume_threshold":   SOYO_VOLUME_THRESHOLD,
+        "soyo_dim_threshold":      SOYO_DIM_THRESHOLD,
+        "soyo_weight_oz_threshold": SOYO_WEIGHT_OZ_THRESHOLD,
         # Metadata
         "meta": {
-            "n_rows":       n_rows,
-            "n_folds":      N_FOLDS,
-            "n_oversized":  n_oversized,
-            "oversized_pct": round(n_oversized / n_rows * 100, 2),
-            "source_file":  data_path,
+            "n_rows":      n_rows,
+            "n_folds":     N_FOLDS,
+            "n_soyo":      n_soyo,
+            "soyo_pct":    round(n_soyo / n_rows * 100, 2),
+            "source_file": data_path,
         },
     }
 
@@ -308,7 +325,7 @@ def get_cv_folds(pkl_path: str = OUTPUT_PATH) -> dict:
         base_feature_names list[str]
         dim_target_names   list[str]
         cat_cols           list[str]
-        meta               dict — n_rows, n_folds, oversized_pct, source_file
+        meta               dict — n_rows, n_folds, soyo_pct, source_file
     """
     with open(pkl_path, "rb") as f:
         return pickle.load(f)
