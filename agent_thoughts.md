@@ -295,3 +295,17 @@
 
 **Pre-run expectation**: Potential small gain — the only remaining dedicated imbalanced-learning param not yet tried.
 
+**Result**: 0.227727 ±0.187 — DISCARD. max_delta_step=1 collapses completely, massive CV variance. Constraining the gradient step to 1 interferes with aucpr optimization and early stopping — the model can't converge. Do not retry max_delta_step.
+
+**Next Steps**: Try colsample_bynode=0.8 (node-level subsampling, orthogonal to colsample_bytree). 4 consecutive discards — trying 1 more before pivot evaluation.
+
+---
+
+## Experiment 22 — colsample_bynode=0.8
+
+**Hypothesis**: colsample_bytree=0.7 subsamples 70% of features per tree. colsample_bynode=0.8 adds independent subsampling at each split node — effective fraction is 0.7*0.8=0.56 per node. This extra stochasticity may help the model explore different feature combinations at each decision point, similar to Random Forest's feature randomization.
+
+**Implementation**: Remove max_delta_step. Add colsample_bynode=0.8 to winning CLASSIFIER_PARAMS.
+
+**Pre-run expectation**: Small gain or neutral. If discard, pivot direction (5 consecutive discards reached).
+
