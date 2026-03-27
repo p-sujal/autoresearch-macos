@@ -377,3 +377,17 @@
 
 **Pre-run expectation**: Unknown — colsample 0.6 was worse but subsample may behave differently.
 
+**Result**: 0.283223 ±0.145 — DISCARD. subsample=0.6 collapses (instability). 0.7 is the optimal row-sampling rate. Subsample direction exhausted.
+
+**Next Steps**: Try min_child_weight=4 (between 3 and 5). We went 3→5 directly; maybe 4 is even better than 5 with the new lr=0.04 config.
+
+---
+
+## Experiment 28 — min_child_weight=4
+
+**Hypothesis**: With lr=0.04, min_child=5 won. Fine-tune to 4 to see if the optimal changed slightly with the new lr.
+
+**Implementation**: Change min_child_weight=5→4. Restore subsample=0.7.
+
+**Pre-run expectation**: Close to 0.362720 — either marginal improvement or confirms 5 is still optimal.
+
