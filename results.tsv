@@ -22,3 +22,4 @@ c772f9c	0.305806	discard	weight=1.5 (collapsed ±0.154 std, too weak for stable 
 e00e827	0.348523	discard	min_child_weight=7 (too restrictive, 5 is sweet spot)
 f03e791	0.358160	discard	reg_lambda=2.0 (barely misses, L2 direction exhausted)
 8635d9c	0.227727	discard	max_delta_step=1 (collapsed, massive variance, XGB imbalance param incompatible with aucpr)
+9647050	0.355910	discard	colsample_bynode=0.8 (too sparse combined with colsample_bytree=0.7)

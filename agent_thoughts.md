@@ -309,3 +309,17 @@
 
 **Pre-run expectation**: Small gain or neutral. If discard, pivot direction (5 consecutive discards reached).
 
+**Result**: 0.355910 — DISCARD. 4 consecutive discards. colsample_bynode adds too much stochasticity at the node level — combined with colsample_bytree=0.7, the effective feature fraction ~0.56 is too sparse.
+
+**Next Steps**: 4 consecutive discards. Try lr=0.03 with n_estimators=1500. If this is also a discard, that's 5 and we pivot strategy.
+
+---
+
+## Experiment 23 — lr=0.03 n_estimators=1500 (finer granularity)
+
+**Hypothesis**: lr=0.05 with early stopping may overshoot the aucpr optimum. lr=0.03 takes smaller gradient steps and gives more trees to work with (1500 ceiling). Early stopping will still find the right stopping point, but with finer precision.
+
+**Implementation**: Remove colsample_bynode. Change learning_rate=0.05→0.03, n_estimators=1000→1500.
+
+**Pre-run expectation**: May be slight gain. If discard — 5 consecutive, time to pivot to a completely new strategy.
+
