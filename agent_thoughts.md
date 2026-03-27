@@ -267,3 +267,17 @@
 
 **Pre-run expectation**: Another small gain if trend continues. If worse, 5 is the sweet spot.
 
+**Result**: 0.348523 — DISCARD. min_child=7 is too restrictive, misses legitimate minority signal. min_child=5 is the sweet spot.
+
+**Next Steps**: min_child direction exhausted at 5. Try reg_lambda (L2 regularization). XGBoost default is 1.0. Try 2.0 (doubles the L2 penalty) which reduces weight magnitudes and may generalize better.
+
+---
+
+## Experiment 20 — reg_lambda=2.0 (double default L2)
+
+**Hypothesis**: XGBoost's default reg_lambda=1.0 is moderate. Doubling it to 2.0 reduces leaf weight magnitudes further, which combined with min_child=5 may reduce overfitting on the minority class boundary region.
+
+**Implementation**: Add reg_lambda=2.0 to winning CLASSIFIER_PARAMS. Restore min_child_weight=5.
+
+**Pre-run expectation**: Small gain or neutral over 0.358704.
+
