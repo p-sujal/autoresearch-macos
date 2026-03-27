@@ -515,3 +515,17 @@
 
 **Pre-run expectation**: Novel direction — if this works, it may break the 5-discard streak. If discard, trigger pivot.
 
+**Result**: 0.367800 — DISCARD (identical to current best). grow_policy=lossguide with max_leaves=64 produces the exact same result as depth-wise with depth=6, confirming the model is truly converged in terms of tree structure. 5 consecutive discards — PIVOT TRIGGERED.
+
+**PIVOT**: XGBoost hyperparameter direction exhausted. Pivot to LightGBM with explicit sample_weight. Earlier LGBM attempt (exp10) failed with is_unbalance=True (bad probability calibration). With explicit sample_weight (inverse-frequency ~9x or sqrt~3x), LGBM should behave better. LGBM has faster leaf-wise growth and may find a different decision boundary.
+
+---
+
+## Experiment 38 — PIVOT: LightGBM with explicit inverse-frequency sample weights
+
+**Hypothesis**: LightGBM with explicit sample_weight (returned from build_sample_weights) avoids the calibration issue of is_unbalance. LGBM's leaf-wise growth on this tabular data may find a different and better boundary. Use num_leaves=63 (≈depth 6), subsample=0.75, colsample=0.7, min_child_samples=20, lr=0.04, n_estimators=500. Return inverse-frequency weights (same as the original baseline that gave 0.255 with default XGB).
+
+**Implementation**: Change CLASSIFIER_PARAMS architecture="lgbm" with proper LGBM params. Return default inverse-frequency weights from build_sample_weights.
+
+**Pre-run expectation**: Unknown — first well-tuned LGBM run with proper weights. May or may not beat 0.367800.
+
