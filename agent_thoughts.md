@@ -431,3 +431,19 @@
 
 **Pre-run expectation**: Close to 0.364174 — confirms or narrows the weighting optimum.
 
+**Result**: 0.210542 ±0.172 — DISCARD. weight=2.5 collapses with lr=0.04, min_child=4. The stable weighting boundary is sharp at 2.0 for this config. Do not retry above 2.0.
+
+**Weighting summary (all configs)**: 1.5x: collapsed, 2.0x: 0.364 (best), 2.5x: collapsed, sqrt≈3x: 0.352, 4x: 0.332, 9x: 0.336. Weight=2.0 is the precise sweet spot.
+
+**Next Steps**: 3 consecutive discards. Try subsample=0.75 (safe, stable range). If discard → 4 consecutive.
+
+---
+
+## Experiment 32 — subsample=0.75
+
+**Hypothesis**: subsample=0.7>0.8, and 0.6 collapsed. Try 0.75 as a neutral fine-tune to check if the boundary is exactly 0.7 or slightly above.
+
+**Implementation**: Change subsample=0.7→0.75. Restore weight=2.0.
+
+**Pre-run expectation**: Close to 0.364174, possibly neutral.
+
