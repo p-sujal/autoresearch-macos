@@ -557,3 +557,17 @@
 **Implementation**: CLASSIFIER_PARAMS with architecture="catboost", iterations=500, depth=6, learning_rate=0.04, auto_class_weights="Balanced", random_seed=42, verbose=0. Return None from build_sample_weights.
 
 **Pre-run expectation**: Unknown — fresh algorithm. CatBoost sometimes beats XGB on categorical-heavy tabular data.
+
+**Result**: 0.194911 — DISCARD. CatBoost with auto_class_weights="Balanced" collapses — threshold stuck at 0.10 across all 5 folds, meaning the model assigns near-zero probability to the minority class despite weighting. The auto_class_weights changes the underlying gradient in a way that's incompatible with the threshold sweep. CatBoost direction with native weighting abandoned.
+
+**Next Steps**: Try CatBoost with explicit sample_weight=2.0 (same as the winning XGB config) — if _catboost_compat passes sample_weight through, CatBoost may learn differently without the calibration issue. Remove auto_class_weights entirely.
+
+---
+
+## Experiment 41 — CatBoost with explicit sample_weight=2.0
+
+**Hypothesis**: CatBoost's auto_class_weights causes probability calibration collapse. Explicit sample_weight=2.0 (same as the winning XGB signal) may avoid this. CatBoost's symmetric tree structure + ordered boosting might find a different boundary than XGB's asymmetric trees once the imbalance correction is via sample_weight rather than auto_class_weights.
+
+**Implementation**: CLASSIFIER_PARAMS architecture="catboost", iterations=500, depth=6, learning_rate=0.04, random_seed=42, verbose=0 (no auto_class_weights). Return weight=2.0 from build_sample_weights.
+
+**Pre-run expectation**: If _catboost_compat supports sample_weight, this may produce reasonable probabilities. CatBoost is the last algorithm to try.
