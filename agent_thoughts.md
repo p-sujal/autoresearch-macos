@@ -281,3 +281,17 @@
 
 **Pre-run expectation**: Small gain or neutral over 0.358704.
 
+**Result**: 0.358160 — DISCARD (barely misses, -0.000544). L2 doesn't help further. reg_lambda direction exhausted.
+
+**Next Steps**: Try max_delta_step=1. This is XGBoost's dedicated param for imbalanced classification — it caps the leaf output step size, preventing large gradient updates on small minority clusters.
+
+---
+
+## Experiment 21 — max_delta_step=1
+
+**Hypothesis**: XGBoost docs explicitly recommend max_delta_step for imbalanced problems. A value of 1 makes leaf weight updates more conservative. Combined with min_child_weight=5 and weight=2.0, this should further stabilize minority-class splits.
+
+**Implementation**: Remove reg_lambda, add max_delta_step=1 to winning CLASSIFIER_PARAMS.
+
+**Pre-run expectation**: Potential small gain — the only remaining dedicated imbalanced-learning param not yet tried.
+

@@ -86,6 +86,7 @@ approach.CLASSIFIER_PARAMS = dict(
     subsample             = 0.7,
     colsample_bytree      = 0.7,
     min_child_weight      = 5,
+    reg_lambda            = 2.0,
     eval_metric           = "aucpr",
     random_state          = 42,
     n_jobs                = -1,
