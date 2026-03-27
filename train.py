@@ -76,6 +76,16 @@ approach.M2_PARAMS = dict(
     device          = "cpu",
 )
 
+# approach_a uses CLASSIFIER_PARAMS (M1/M2 params above are ignored)
+approach.CLASSIFIER_PARAMS = dict(
+    architecture   = "svm",
+    C              = 1.0,
+    class_weight   = "balanced",
+    max_iter       = 2000,
+    dual           = False,
+    calibration_cv = 3,
+)
+
 
 def build_sample_weights(y_cl_tr: np.ndarray) -> np.ndarray:
     """
@@ -93,8 +103,7 @@ def build_sample_weights(y_cl_tr: np.ndarray) -> np.ndarray:
       Do NOT combine both or the imbalance correction is applied twice.
     - class 0 = oversized (minority), class 1 = fits Mercari (majority)
     """
-    n_minority, n_majority = np.bincount(y_cl_tr)
-    return np.where(y_cl_tr == 0, n_majority / n_minority, 1.0).astype("float32")
+    return None   # class_weight="balanced" in CLASSIFIER_PARAMS handles imbalance
 
 
 approach.build_sample_weights = build_sample_weights

@@ -23,10 +23,27 @@
 
 ---
 
-## Experiment 2 — SVM with class_weight="balanced"
+## Experiment 2 — Actual SVM via CLASSIFIER_PARAMS
 
-**Hypothesis**: The baseline SVM has no imbalance correction (sample weights ignored, no resampling). LinearSVC supports `class_weight` natively. Setting `class_weight="balanced"` gives the model's internal cost function the same effect as inverse-frequency weighting without discarding data. This should improve recall on the minority class without losing the boundary quality that comes from the full dataset.
+**Discovery**: approach_a ignores M1_PARAMS/M2_PARAMS and uses CLASSIFIER_PARAMS. model_svm.configure() only sets M1_PARAMS/M2_PARAMS — so it was a no-op. The baseline actually ran XGBoost (approach_a's default CLASSIFIER_PARAMS). To use SVM, we must set approach.CLASSIFIER_PARAMS = dict(architecture="svm", ...) in the experiment block.
 
-**Implementation**: Read model_svm.py first to confirm class_weight param is available, then add `class_weight="balanced"` to M2_PARAMS. Keep build_sample_weights returning None (or remove it — SVM ignores it anyway) and keep resampling disabled.
+**Hypothesis**: LinearSVC with class_weight="balanced" on the full dataset is the correct SVM experiment. It should learn a linear decision boundary weighted toward the minority class without discarding data (unlike undersampling). Will likely differ from the XGBoost baseline (0.255442) in a meaningful direction.
 
-**Pre-run expectation**: Should beat 0.255442. The full dataset + native cost weighting is the cleanest approach for LinearSVC.
+**Implementation**: Set approach.CLASSIFIER_PARAMS with architecture="svm", class_weight="balanced", C=1.0, dual=False, calibration_cv=3. Return None from build_sample_weights to avoid double-counting with class_weight.
+
+**Pre-run expectation**: Unknown — first actual SVM run. Baseline XGB was 0.255442. SVM may be lower or higher depending on the linearity of the decision boundary.
+
+**Result**: 0.211937 — DISCARD. SVM is worse than XGBoost baseline. The shipping eligibility boundary is non-linear — XGBoost's tree splits handle threshold proximity and interaction features better than a linear classifier. SVM direction exhausted for approach_a.
+
+**Next Steps**: Return to XGBoost. Tune for minority class: try scale_pos_weight=9 + gamma=0.1 (hypothesis 3 adapted), or early stopping with eval_metric="aucpr". The XGBoost default (0.255442) is the floor to beat.
+
+---
+
+## Experiment 3 — XGBoost scale_pos_weight=9 + gamma=0.1
+
+**Hypothesis**: The default build_sample_weights applies inverse-frequency upweighting (~9x) via explicit sample_weight. XGBoost's native scale_pos_weight=9 achieves the same effect internally and may interact better with the tree-building algorithm (affects split gain, not just gradient magnitudes). Adding gamma=0.1 provides minimum loss reduction for splits, reducing overfitting on the minority class. Return None from build_sample_weights to avoid double-counting.
+
+**Implementation**: Set approach.CLASSIFIER_PARAMS with scale_pos_weight=9, gamma=0.1, min_child_weight=3. Return None from build_sample_weights. Keep all other XGBoost defaults.
+
+**Pre-run expectation**: Should be close to or slightly better than 0.255442. The scale_pos_weight approach is cleaner than explicit sample weights for XGBoost.
+
