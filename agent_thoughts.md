@@ -528,3 +528,20 @@ Variance is low (±0.0051), which is good — the signal is stable across folds.
 - Reverting.
 
 **Next Steps**: Try M1 even deeper — depth=10, n_est=600. If M1's scan dimension predictions improve further, that cascades to better M2 features. This is a genuinely different direction from all M2 hyperparameter tuning.
+
+---
+
+## Experiment 31 — M1 even deeper depth=10 n_est=600
+
+**Hypothesis**: M1 depth=8, n_est=400 improved over baseline. Going to depth=10, n_est=600 with the same lr=0.03 may extract even more from the scan dimension regression task. Better pred_dims → better pred_volume/girth features → better M2 classification. Risk: overfitting in M1 OOF predictions (3-fold CV), or runtime approaching limit.
+
+**Implementation**: M1_PARAMS only:
+- n_estimators=600, max_depth=10, lr=0.03 (unchanged)
+
+**Result**: val_metric=0.568735 (-0.001083 vs current best). **DISCARD**
+- Folds: [0.5733, 0.5670, 0.5717, 0.5606, 0.5711]
+- Deeper M1 (depth=10, 600 trees) is overfitting on the OOF predictions — the extra depth causes the 3-fold CV predictions in M1 to be noisier, hurting M2 training.
+- **9 consecutive discards since Exp 22.** ONE MORE = "Ask to Stop".
+- Reverting. This confirms depth=8/400 trees is the right M1 config.
+
+**Next Steps**: Final attempt before asking to stop — try M1 min_child_weight=3. Never tried M1 regularization. Better-regularized M1 OOF predictions might produce better M2 training features. (Restoring to depth=8, n_est=400.)
