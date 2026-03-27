@@ -132,10 +132,12 @@ is_shipped_with_Mercari = 0  (SOYO)   if  scan_length × scan_width × scan_heig
 
 Encoding: **0 = SOYO** (minority, positive class for F1), **1 = fits Mercari** (majority). All conditions are defined and frozen in `prepare.py`.
 
-**Class distribution** (all 300k downloaded rows retained):
-- Ships with Mercari / non-SOYO (`False`): **90.77%** (272,316)
-- SOYO (`True`): **9.23%** (27,684)
-- Class ratio: ~9.8:1
+**Class distribution** (300k rows, threshold-only labels):
+- Fits Mercari / non-SOYO (label=1): **99.83%** (299,502)
+- Forced SOYO (label=0): **0.17%** (498)
+- Class ratio: ~601:1
+
+> **Why so few SOYO?** Under the old label (p92 scan-dimension thresholds + `carrier_billing_account = 'SOYO'`), 9.23% of rows were positive. The drop to 0.17% reveals that nearly all of those 27k previous positives were **voluntary SOYO** — sellers who chose their own carrier despite the package fitting within Mercari's thresholds. Actual physical threshold violations are rare in this dataset. This has significant implications for modeling: 601:1 imbalance requires aggressive class weighting or oversampling, and evaluation metrics (precision, recall, F1) must be interpreted carefully at this ratio.
 
 ---
 
