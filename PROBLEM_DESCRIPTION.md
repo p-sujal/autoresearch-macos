@@ -156,7 +156,7 @@ Encoding: **0 = SOYO** (minority, positive class for F1), **1 = fits Mercari** (
 - **Single dimension is the dominant trigger** (77%) — M1's max-dimension prediction is more important than volume for M2.
 - **Weight threshold is almost never hit** (7 rows in 1.67M) — practically irrelevant for modeling, though retained in the label definition for correctness.
 - **`carrier_billing_account = 'SOYO'` is 99.5% voluntary** — 407 of 409 billing-SOYO rows are within all thresholds. The old label was almost entirely noise from voluntary SOYO. Only 2 rows are both billing-SOYO and threshold-exceeding.
-- **Operational SOYO detection is inconsistently applied** — 2,738 of 2,740 threshold-exceeding packages have `is_soyo_label = false` and were billed through Mercari anyway. The carrier does not reliably flag oversized packages at scan time. This makes threshold-based label derivation the only reliable ground truth.
+- **2,738 of 2,740 threshold-exceeding packages are not flagged as SOYO** — they have `is_soyo_label = false` and were billed through Mercari. The business-rule label (threshold-based derivation) is therefore the only reliable ground truth for training.
 
 ### Schema fields investigated and ruled out
 
@@ -173,15 +173,73 @@ Encoding: **0 = SOYO** (minority, positive class for F1), **1 = fits Mercari** (
 
 **Maximize the F1-Score of the SOYO class** (`pos_label=0`, i.e. `soyo=True`) averaged across 5 locked stratified folds. This is the `val_metric` printed by `train.py` and parsed by `eval.py`.
 
-The class imbalance (~9:1 non-SOYO:SOYO) means default-threshold classifiers heavily bias toward the majority class. The agent must find features and hyperparameters that improve minority-class (SOYO) discrimination.
+The class imbalance (~601:1 non-SOYO:SOYO) means default-threshold classifiers will almost never predict the positive class. The agent must find features and hyperparameters that improve minority-class (SOYO) discrimination.
 
 ---
 
-## Pipeline Architecture
+## Modeling Approaches
 
-### Model 1 — Dimension Correction (Regression)
+Sellers frequently misreport package dimensions. The central challenge is that the features available at listing time (seller-reported dims) are noisy proxies for the scan dimensions the SOYO thresholds are actually applied to. Three approaches address this differently:
 
-Sellers frequently misreport package dimensions. M1 estimates what the carrier will actually scan.
+---
+
+### Approach A — Seller Dims Direct (baseline)
+
+Apply SOYO threshold rules directly to seller-reported dimensions, with no correction step.
+
+**How it works**: Check whether `seller_input_volume > 12,376`, `seller_max_dim > 45`, or `label_weight_lb × 16 > 1,600`. Packages that clear the threshold at listing time are flagged immediately; packages that don't are assumed safe.
+
+**Strength**: Zero model complexity — fully deterministic and explainable.
+
+**Weakness**: Sellers systematically under-report dimensions (they measure loosely or round down). A package that barely fits seller-reported dims may still trigger SOYO once the carrier scans it. This approach will miss the majority of forced-SOYO cases.
+
+---
+
+### Approach B — M1 Correction + Threshold Rules
+
+Train a dimension-correction model (M1) to predict what the carrier will scan, then apply the SOYO threshold rules deterministically to M1's output.
+
+**How it works**:
+1. M1 (regression): `seller_input_*` + metadata → predicted `scan_length`, `scan_width`, `scan_height`
+2. SOYO flag: apply the three threshold rules to M1-predicted dims — no learned classifier
+
+**Strength**: Accounts for seller under-reporting with a single model. Decision boundary is transparent (the physical thresholds), so the model is interpretable.
+
+**Weakness**: M1 regression error maps directly to false positives/negatives at the threshold boundary. Packages near the threshold are most affected by M1 uncertainty.
+
+---
+
+### Approach C — M1 Correction + M2 Classifier (current implementation)
+
+Same M1 correction step as Approach B, but replace the deterministic threshold check with a learned classifier (M2) that uses M1 predictions as features.
+
+**How it works**:
+1. M1 (regression): `seller_input_*` + metadata → predicted `scan_length`, `scan_width`, `scan_height`
+2. M2 (classifier): predicted dims + all listing-time features → SOYO probability
+
+**Strength**: M2 can learn a soft decision boundary that accounts for M1's uncertainty — a package predicted close to the threshold can be flagged with high probability even if M1's point estimate is slightly below. M2 can also incorporate features (e.g., DIM-weight ratio, seller history) that pure threshold rules cannot.
+
+**Weakness**: Two models to maintain; M1 errors still affect M2's input quality; harder to explain individual predictions.
+
+---
+
+### Approach comparison
+
+| | A: Direct | B: M1 + Rules | C: M1 + M2 (current) |
+|---|---|---|---|
+| Models | 0 | 1 (M1) | 2 (M1 + M2) |
+| Decision boundary | Hard threshold on seller dims | Hard threshold on corrected dims | Learned soft boundary |
+| Handles seller under-reporting | No | Yes | Yes |
+| Handles near-threshold uncertainty | No | No | Yes |
+| Explainability | High | High | Medium |
+
+The current implementation uses Approach C. Approach A serves as a rule-based baseline to establish a floor. Approach B is a useful intermediate to isolate how much gain comes from M1 correction alone vs. M2's learned boundary.
+
+---
+
+### Approach C — Model Detail
+
+#### Model 1 — Dimension Correction (Regression)
 
 **Input** (all available at listing time):
 - `seller_input_length`, `seller_input_width`, `seller_input_height`
@@ -192,11 +250,7 @@ Sellers frequently misreport package dimensions. M1 estimates what the carrier w
 
 **Model**: XGBoost multi-output regressor (one `XGBRegressor` per dimension)
 
----
-
-### Model 2 — SOYO Classifier
-
-Given everything known at listing time — including M1's predicted scan dimensions — predict whether the package will trigger SOYO.
+#### Model 2 — SOYO Classifier
 
 **Input** (pre-computed base features from `prepare.py` + M1 predictions from within the fold):
 - Seller dims + derived: `seller_volume`, `seller_girth`, `seller_max_dim`
