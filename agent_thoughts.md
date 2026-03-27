@@ -377,3 +377,19 @@ Variance is low (±0.0051), which is good — the signal is stable across folds.
 - 2 consecutive discards. Reverting.
 
 **Next Steps**: Try subsample=0.6 (more stochasticity per tree). Or try adding the carrier correction ratios (Exp 2 was discarded on the original M2 config — now with the well-tuned shallower M2, they might help).
+
+---
+
+## Experiment 22 — M2 subsample=0.6 for more stochasticity
+
+**Hypothesis**: Current subsample=0.8 uses 80% of training rows per tree. Reducing to 0.6 increases variance per tree but reduces correlation between trees, potentially finding a more diverse ensemble. For the minority class at the boundary, more stochasticity might help identify the correct decision region.
+
+**Implementation**:
+- M2: subsample=0.6 (was 0.8), everything else unchanged
+
+**Result**: val_metric=0.569818 (+0.000427 vs previous best 0.569391). **KEEP**
+- Folds: [0.5748, 0.5657, 0.5730, 0.5627, 0.5728], thresholds=[0.44, 0.42, 0.47, 0.45, 0.43]
+- Significant improvement! Fold 4 hit its best ever (0.5627). Fold 1 also improved (0.5748). Variance tightest yet at ±0.0047.
+- subsample=0.6 is adding healthy stochasticity. The reduced correlation between trees is helping generalization.
+
+**Next Steps**: Try subsample=0.5 — push stochasticity further. Also try colsample_bytree=0.6 (currently 0.7) in the same run, or as a separate experiment.
