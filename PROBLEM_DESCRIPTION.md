@@ -132,12 +132,33 @@ is_shipped_with_Mercari = 0  (SOYO)   if  scan_length × scan_width × scan_heig
 
 Encoding: **0 = SOYO** (minority, positive class for F1), **1 = fits Mercari** (majority). All conditions are defined and frozen in `prepare.py`.
 
-**Class distribution** (300k rows, threshold-only labels):
+**Class distribution — local sample** (300k rows, threshold-only labels):
 - Fits Mercari / non-SOYO (label=1): **99.83%** (299,502)
 - Forced SOYO (label=0): **0.17%** (498)
 - Class ratio: ~601:1
 
-> **Why so few SOYO?** Under the old label (p92 scan-dimension thresholds + `carrier_billing_account = 'SOYO'`), 9.23% of rows were positive. The drop to 0.17% reveals that nearly all of those 27k previous positives were **voluntary SOYO** — sellers who chose their own carrier despite the package fitting within Mercari's thresholds. Actual physical threshold violations are rare in this dataset. This has significant implications for modeling: 601:1 imbalance requires aggressive class weighting or oversampling, and evaluation metrics (precision, recall, F1) must be interpreted carefully at this ratio.
+**Class distribution — full BigQuery table** (1.67M rows, same logic):
+- Fits Mercari / non-SOYO (label=1): **99.84%** (1,664,655)
+- Forced SOYO (label=0): **0.16%** (2,740)
+- Class ratio: ~608:1
+
+**Threshold breakdown** (full table, forced SOYO only):
+
+| Trigger | Count | Share of forced SOYO |
+|---|---|---|
+| Max single dimension > 45 in | 2,122 | 77% |
+| Volume > 12,376 in³ | 772 | 28% |
+| Weight > 1,600 oz | 7 | 0.3% |
+
+(Rows can trigger multiple thresholds simultaneously; shares sum to > 100%.)
+
+**Key findings from the full-table audit:**
+- **Single dimension is the dominant trigger** (77%) — M1's max-dimension prediction is more important than volume for M2.
+- **Weight threshold is almost never hit** (7 rows in 1.67M) — practically irrelevant for modeling, though retained in the label definition for correctness.
+- **`carrier_billing_account = 'SOYO'` is 99.5% voluntary** — 407 of 409 billing-SOYO rows are within all thresholds. The old label was almost entirely noise from voluntary SOYO. Only 2 rows are both billing-SOYO and threshold-exceeding.
+- **Forced SOYO packages mostly flow through Mercari billing** — 2,738 of 2,740 threshold-exceeding packages do not have billing=`'SOYO'`, suggesting the SOYO detection at scan time is inconsistently applied historically.
+
+> **Data volume note**: The local 300k sample contains 498 positive examples. Downloading the full 1.67M rows yields ~2,740 positives — 5.5× more signal. Given the extreme imbalance (601:1), expanding the dataset is the highest-leverage improvement available before any modeling changes.
 
 ---
 
