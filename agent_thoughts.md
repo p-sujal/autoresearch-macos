@@ -425,3 +425,22 @@ Variance is low (±0.0051), which is good — the signal is stable across folds.
 - 2 consecutive discards. Reverting.
 
 **Next Steps**: Try adding carrier correction ratios (Exp 2 discarded on old untuned M2). The well-tuned config might use them better. Or try M1 with subsample/colsample tuning. Or a mild gamma tweak.
+
+---
+
+## Experiment 25 — carrier correction ratios with tuned M2
+
+**Hypothesis**: Exp 2 discarded ratio_l/w/h/max_ratio on the original M2 (depth=6, lr=0.05). Now M2 is well-tuned (depth=3, lr=0.01, subsample=0.6). The shallower trees with more stochasticity might use these features better — specifically, max_ratio captures the worst-case axis correction which is a strong oversized signal. Worth re-trying on the better-tuned config.
+
+**Implementation**: Add ratio_l, ratio_w, ratio_h, max_ratio to extra_features():
+- `ratio_l = pred_l / (seller_input_length + 1e-3)`
+- `ratio_w = pred_w / (seller_input_width + 1e-3)`
+- `ratio_h = pred_h / (seller_input_height + 1e-3)`
+- `max_ratio = max(ratio_l, ratio_w, ratio_h)`
+
+**Result**: val_metric=0.568329 (-0.001489 vs current best). **DISCARD**
+- Folds: [0.5732, 0.5670, 0.5705, 0.5584, 0.5725] — fold 4 dropped to 0.5584.
+- Correction ratios confirmed harmful regardless of M2 config. The pred_l/w/h features already encode M1's correction directly; ratio form adds noise/instability via division.
+- 3 consecutive discards. Reverting.
+
+**Next Steps**: Try M1 subsample/colsample tuning — the M1 hyperparameters haven't been tuned on subsample/colsample axes. Reducing M1 subsample to 0.7 may produce better OOF predictions via more diverse M1 ensemble. Or try adding M1 colsample_bytree=0.7 (currently 0.8).
