@@ -89,3 +89,17 @@
 
 **Pre-run expectation**: Small improvement over 0.309809, within ±0.01.
 
+**Result**: 0.320719 — KEEP (+0.011). min_child_weight=3 + colsample_bytree=0.7 reduced variance and improved minority-class precision. best_val_metric = 0.320719.
+
+**Next Steps**: Continue regularization. Try subsample=0.7 (row sampling) on top of current config. Or try 2x sample weight upweighting (softer than 9x default). Or increase early stopping patience to 50 rounds to give more headroom.
+
+---
+
+## Experiment 7 — subsample=0.7 + early stopping patience=50
+
+**Hypothesis**: Row subsampling (subsample=0.7) adds stochasticity that further reduces overfitting. Combined with the current best config, this gives the model more regularization without changing the learning direction. Increasing early_stopping_rounds from 30→50 gives more patience to find the true plateau.
+
+**Implementation**: Add subsample=0.7, early_stopping_rounds=50 to current best CLASSIFIER_PARAMS (depth=6, lr=0.05, colsample_bytree=0.7, min_child_weight=3, aucpr).
+
+**Pre-run expectation**: Small gain over 0.320719.
+
