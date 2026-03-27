@@ -12,3 +12,4 @@ a7cd129	0.304957	discard	colsample_bytree=0.6 (too few features per tree, 0.7 is
 2e8cacf	0.334683	discard	reg_alpha=0.1 (barely below threshold, L1 not helping)
 eee8d7a	0.022561	discard	LightGBM is_unbalance=True (probability calibration collapsed, threshold sweep failed)
 7473324	0.352095	keep	sqrt sample weighting ~3x minority on winning XGB config (+0.016)
+205e652	0.346362	discard	max_depth=7 (overfits, depth=6 is optimal)

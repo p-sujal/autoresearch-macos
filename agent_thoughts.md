@@ -173,3 +173,17 @@
 
 **Pre-run expectation**: Small gain or neutral. Depth=6 to depth=7 is a moderate step.
 
+**Result**: 0.346362 — DISCARD. depth=7 overfits even with min_child_weight=3. depth=6 is the sweet spot. Depth direction exhausted.
+
+**Next Steps**: Try SMOTE oversampling. Unlike undersampling (threw away majority data) or sample weights (adjusted gradient scale), SMOTE creates synthetic minority samples and gives the model denser coverage of the minority manifold. Keep winning config otherwise.
+
+---
+
+## Experiment 13 — SMOTE oversampling + return None from weights
+
+**Hypothesis**: The current sqrt weighting adjusts gradient scale. SMOTE instead densifies the minority class region in feature space, giving the model more training signal near the decision boundary. With aucpr early stopping + winning regularization config, SMOTE may find a qualitatively different (better) decision boundary.
+
+**Implementation**: approach.resample_training = smote_oversample. Return None from build_sample_weights (resampled data will be ~balanced). Keep CLASSIFIER_PARAMS unchanged (depth=6, lr=0.05, n_estimators=1000, patience=50, aucpr).
+
+**Pre-run expectation**: Could beat 0.352095 — synthetic minority examples give denser coverage. Risk: SMOTE with 250k+ training rows may be slow.
+
