@@ -627,3 +627,17 @@
 **Implementation**: Add l2_leaf_reg=1 to the winning config. Keep all other params (iterations=500, depth=6, lr=0.04, rsm=0.7, subsample=0.75, bootstrap=Bernoulli, weight=2.0).
 
 **Pre-run expectation**: If under-regularized at default=3, this should improve. If default was already optimal, expect similar or slightly worse.
+
+**Result**: 0.363908 — DISCARD. l2_leaf_reg=1 worse. Default l2_leaf_reg=3 remains optimal. CatBoost needs more regularization than XGB (3 vs 1).
+
+**Next Steps**: Try depth=7. CatBoost's symmetric trees at depth=7 have 128 leaves but impose a global split constraint (each level uses same feature). This is fundamentally different from XGB's asymmetric depth=7 (which overfitted). The global constraint may prevent overfitting even at higher depth.
+
+---
+
+## Experiment 46 — CatBoost depth=7 (symmetric trees generalize differently)
+
+**Hypothesis**: XGB depth=7 overfitted because asymmetric trees can dedicate all 128 leaves to minority class samples. CatBoost's symmetric trees must split on the same feature at each level, distributing leaves more evenly. Depth=7 may capture an additional layer of feature interaction without the overfitting seen in XGB.
+
+**Implementation**: Change depth=6→7. Remove l2_leaf_reg override (keep default). Keep all other winning params.
+
+**Pre-run expectation**: Unknown — genuinely different tree structure. May or may not help.

@@ -45,3 +45,4 @@ c33b5d5	0.367800	discard	grow_policy=lossguide max_leaves=64 (identical result, 
 8598a3e	0.373101	keep	CatBoost rsm=0.7 subsample=0.75 bootstrap=Bernoulli (new best, beats XGB +0.005)
 128f0ab	0.372457	discard	CatBoost iterations=1000 (model converged at 500, marginal regression)
 2ece9a4	0.373101	discard	CatBoost min_data_in_leaf=5 (identical to keep, no effect at depth=6)
+15125e3	0.363908	discard	CatBoost l2_leaf_reg=1 (worse than default=3, more regularization needed)
