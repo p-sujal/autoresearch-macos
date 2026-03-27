@@ -76,17 +76,30 @@ approach.M2_PARAMS = dict(
     device          = "cpu",
 )
 
+# Monkey-patch: LGBM 4.6 removed 'verbose' from fit() but approach_a passes it.
+# Strip it so eval_set + early stopping can activate properly.
+import lightgbm as _lgb
+_orig_lgbm_fit = _lgb.LGBMClassifier.fit
+def _lgbm_fit_compat(self, X, y, **kwargs):
+    kwargs.pop("verbose", None)
+    return _orig_lgbm_fit(self, X, y, **kwargs)
+_lgb.LGBMClassifier.fit = _lgbm_fit_compat
+
 # approach_a uses CLASSIFIER_PARAMS — early stopping with aucpr (minority-class aware)
 approach.CLASSIFIER_PARAMS = dict(
-    architecture        = "catboost",
-    iterations          = 400,      # lr=0.05 needs fewer iterations (0.05 x 400 = 0.04 x 500)
-    depth               = 6,
-    learning_rate       = 0.05,     # try higher lr; 0.04 beats 0.03, does 0.05 also help?
-    rsm                 = 0.8,
-    subsample           = 0.8,
-    bootstrap_type      = "Bernoulli",
-    random_seed         = 42,
-    verbose             = 0,
+    architecture            = "lgbm",
+    n_estimators            = 1000,         # max iterations; early stopping controls actual count
+    early_stopping_round    = 50,           # LGBM 4.6 constructor kwarg → activates with eval_set
+    metric                  = "auc",        # ROC-AUC for early stopping (rank-based like aucpr)
+    num_leaves              = 63,           # ≈ depth 6
+    learning_rate           = 0.04,
+    subsample               = 0.8,          # row sampling (subsample_freq required)
+    subsample_freq          = 1,            # enable row sampling
+    colsample_bytree        = 0.7,          # column sampling
+    min_child_samples       = 20,           # leaf protection
+    random_state            = 42,
+    n_jobs                  = -1,
+    verbosity               = -1,
 )
 
 

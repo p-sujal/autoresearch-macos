@@ -753,3 +753,17 @@
 **Implementation**: lr=0.03→0.05, iterations=750→400. Keep subsample=0.8, rsm=0.8, depth=6, weight=2.0.
 
 **Pre-run expectation**: 50/50 — the lr vs iterations tradeoff may or may not favor 0.05.
+
+**Result**: 0.356642 — DISCARD. lr=0.05 worse than 0.04 for CatBoost. lr sweep: 0.03→0.369, 0.04→0.378, 0.05→0.357. 5 consecutive discards — PIVOT TRIGGERED. CatBoost direction exhausted at best=0.377883.
+
+**PIVOT**: CatBoost direction exhausted. Pivot to LightGBM with PRAUC early stopping via constructor kwargs. LightGBM 4.6.0 supports `early_stopping_round=50` and `metric="average_precision"` as constructor kwargs — these activate early stopping when eval_set is passed to fit() by approach_a.run_cv(). This was the missing piece in exp38 (which ran plain LGBM without PRAUC stopping).
+
+---
+
+## Experiment 55 — PIVOT: LightGBM 4.6 with PRAUC early stopping via constructor kwargs
+
+**Hypothesis**: LightGBM 4.6.0 supports `early_stopping_round` as a constructor kwarg (booster parameter). When approach_a passes eval_set to fit(), LGBM activates early stopping using metric="average_precision" (PRAUC). This is equivalent to XGB's aucpr early stopping that gave the +0.054 breakthrough. With num_leaves=63 (≈depth 6), subsample=0.8, colsample=0.7, lr=0.04, and sample_weight=2.0 — if PRAUC early stopping works in LGBM 4.6, this should match or beat XGB.
+
+**Implementation**: architecture="lgbm", n_estimators=1000, early_stopping_round=50, metric="average_precision", num_leaves=63, learning_rate=0.04, subsample=0.8, subsample_freq=1, colsample_bytree=0.7, min_child_samples=20. Keep weight=2.0.
+
+**Pre-run expectation**: High potential if early_stopping_round activates. May get similar F1 gains to XGB's aucpr early stopping breakthrough.
