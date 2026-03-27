@@ -213,3 +213,15 @@
 
 **Pre-run expectation**: If 2x < 3x, then sqrt is confirmed as the optimum and weighting direction is exhausted.
 
+**Result**: 0.352772 — KEEP (barely, +0.000677). Weight progression: 2.0 > sqrt≈3 > 4 > 9. Lighter is better but diminishing returns. best_val_metric = 0.352772. Try weight=1.5 to see if even lighter helps.
+
+---
+
+## Experiment 16 — weight=1.5
+
+**Hypothesis**: 2x > sqrt(3)x > 4x trend suggests lighter weighting continues to win. Try 1.5x as the next step down.
+
+**Implementation**: Change build_sample_weights to return np.where(y_cl_tr == 0, 1.5, 1.0).
+
+**Pre-run expectation**: Marginal improvement or diminishing returns — if 1.5 < 2.0, the weighting direction is exhausted at 2.0.
+

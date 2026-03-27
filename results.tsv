@@ -15,3 +15,4 @@ eee8d7a	0.022561	discard	LightGBM is_unbalance=True (probability calibration col
 205e652	0.346362	discard	max_depth=7 (overfits, depth=6 is optimal)
 5881494	0.276294	discard	SMOTE oversampling (synthetic points hurt tabular threshold features)
 bebe490	0.332372	discard	fixed weight=4.0 (sqrt≈3x is sweet spot, not 4x)
+721c812	0.352772	keep	fixed weight=2.0 (lighter than sqrt wins, marginal keep +0.000677)
