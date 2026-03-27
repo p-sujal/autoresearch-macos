@@ -241,3 +241,17 @@
 
 **Pre-run expectation**: Small improvement or neutral over 0.352772.
 
+**Result**: 0.352772 — DISCARD (identical to best). patience=50 is already sufficient — model converges to same point regardless. Patience direction exhausted.
+
+**Next Steps**: Try min_child_weight=5 (from 3). More aggressive leaf minimum prevents very small minority-class leaf nodes. Or try reg_lambda (L2) which we haven't tried yet.
+
+---
+
+## Experiment 18 — min_child_weight=5
+
+**Hypothesis**: min_child_weight=3 already helped. Going to 5 adds more protection against splits that only gain from small minority-class clusters. At weight=2.0, each minority sample contributes weight 2, so min_child_weight=5 means leaves need 2-3 minority samples minimum — reducing noise.
+
+**Implementation**: Change min_child_weight from 3 → 5. Restore patience=50. Keep all other winning params.
+
+**Pre-run expectation**: Small gain or neutral.
+

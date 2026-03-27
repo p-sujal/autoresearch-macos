@@ -17,3 +17,4 @@ eee8d7a	0.022561	discard	LightGBM is_unbalance=True (probability calibration col
 bebe490	0.332372	discard	fixed weight=4.0 (sqrt≈3x is sweet spot, not 4x)
 721c812	0.352772	keep	fixed weight=2.0 (lighter than sqrt wins, marginal keep +0.000677)
 c772f9c	0.305806	discard	weight=1.5 (collapsed ±0.154 std, too weak for stable threshold sweep)
+9325b05	0.352772	discard	patience=100 (same as 50, model already converged)
