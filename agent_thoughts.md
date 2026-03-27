@@ -335,3 +335,17 @@
 
 **Pre-run expectation**: Marginal improvement or diminishing returns. If discard, lr direction exhausted at 0.03.
 
+**Result**: 0.348436 — DISCARD. lr=0.02 too slow — patience=50 stops before the model finds its optimum with that step size. lr=0.03 is confirmed as optimal learning rate.
+
+**Next Steps**: Try lr=0.04 (between 0.03 and 0.05) with n_estimators=1500 to check if 0.03 is truly optimal or if 0.04 is between.
+
+---
+
+## Experiment 25 — lr=0.04 n_estimators=1500
+
+**Hypothesis**: lr=0.03 won over 0.05 and 0.02. lr=0.04 (between) may further narrow the optimum. Small experiment to complete the lr search.
+
+**Implementation**: Change lr=0.02→0.04, keep n_estimators=1500.
+
+**Pre-run expectation**: Likely worse than 0.359020 (0.03 seems to be the sweet spot), but confirms it.
+
