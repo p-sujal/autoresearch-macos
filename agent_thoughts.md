@@ -417,3 +417,17 @@
 
 **Pre-run expectation**: Close to 0.364174 — either marginal gain or confirms 0.7 is still optimal.
 
+**Result**: 0.358777 — DISCARD. colsample=0.75 worse. 0.7 is still optimal for column sampling.
+
+**Next Steps**: Try weight=2.5 (between 2.0 and sqrt≈3) to fine-tune the weighting with the new lr=0.04 config. The optimal weight may have shifted.
+
+---
+
+## Experiment 31 — weight=2.5
+
+**Hypothesis**: weight=2.0 won over sqrt≈3.0 and 4.0. With lr=0.04 and min_child=4, the optimal weight may have shifted. Try 2.5.
+
+**Implementation**: Change build_sample_weights to return np.where(y_cl_tr == 0, 2.5, 1.0). Restore colsample_bytree=0.7.
+
+**Pre-run expectation**: Close to 0.364174 — confirms or narrows the weighting optimum.
+
