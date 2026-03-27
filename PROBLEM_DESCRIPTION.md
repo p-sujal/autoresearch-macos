@@ -18,9 +18,11 @@ The agent's instructions live in `program.md`. Point your agent there and let it
 
 ## Business Problem
 
-Mercari provides a shipping service where sellers use Mercari's carrier contracts (UPS, USPS, FedEx) to ship items to buyers. Eligibility is currently checked **after** the package is scanned by the carrier — oversized packages are only flagged once they are already in the pipeline.
+Mercari provides a shipping service where sellers use Mercari's carrier contracts (UPS, USPS, FedEx) to ship items to buyers. When a package exceeds the service thresholds it triggers **SOYO** (Ship On Your Own) — the seller must arrange their own carrier, losing access to Mercari's discounted rates. SOYO is currently detected **after** the carrier scans the package, once it is already in the pipeline.
 
-The goal is to predict at **label creation time** whether a package will be eligible for Mercari's shipping service, using only information available before the carrier scans it.
+**Goal**: predict at **listing time** — before the seller prints a label — whether a package will trigger SOYO, using only information the seller has entered. The prediction is consumed by downstream product surfaces (e.g. surfacing a warning or blocking label generation for clearly oversized items).
+
+Ground truth is derived from historical transaction data: packages that triggered SOYO vs. packages that shipped successfully through Mercari's service. The data files in the `data/` folder are the source.
 
 ---
 
@@ -79,7 +81,7 @@ The pipeline uses two models: **M1** (dimension correction regressor) and **M2**
 | Weight | `label_weight_lb` | M1 input, M2 base features |
 | Shipping metadata | `shipping_class_name`, `service_class`, `carrier` | M1 input, M2 base features (ordinal-encoded) |
 | Carrier-scanned dims | `scan_length`, `scan_width`, `scan_height` | Target derivation only — not available at inference |
-| Billing account | `carrier_billing_account` | Target derivation only — SOYO rows classified as oversized |
+| Billing account | `carrier_billing_account` | Target derivation only — `'SOYO'` value is the authoritative SOYO label |
 
 ### Key Column Groups
 
@@ -95,31 +97,44 @@ The pipeline uses two models: **M1** (dimension correction regressor) and **M2**
 
 ## Target Variable
 
+### Actual SOYO Business Rules
+
+A package triggers SOYO if it exceeds **any** of the following thresholds (checked against carrier-scanned dimensions and label weight):
+
+| Threshold | Value |
+|---|---|
+| Max volume | 12,376 in³ (`scan_length × scan_width × scan_height`) |
+| Max single dimension | 45 in (any of `scan_length`, `scan_width`, `scan_height`) |
+| Max weight | 1,600 oz (`label_weight_lb × 16`) |
+
+A package that triggered SOYO also appears as `carrier_billing_account = 'SOYO'` in the data, regardless of whether its dimensions technically exceed the thresholds — this column is the authoritative ground truth signal.
+
+### Label Definition
+
 ```
-is_shipped_with_Mercari = True   if  scan_volume ≤ 2,016 in³  AND  scan_girth ≤ 40 in
-                                     AND carrier_billing_account ≠ 'SOYO'
-                        = False  otherwise  (package is oversized or shipped independently)
+soyo = True   if  carrier_billing_account = 'SOYO'
+               OR  scan_volume > 12,376 in³
+               OR  max(scan_length, scan_width, scan_height) > 45 in
+               OR  label_weight_lb × 16 > 1,600 oz
+     = False  otherwise  (package shipped successfully through Mercari)
 ```
 
-Where:
-- `scan_volume = scan_length × scan_width × scan_height`
-- `scan_girth  = scan_length + scan_width + scan_height`
-- `carrier_billing_account = 'SOYO'` means the seller shipped on their own, not through Mercari's carrier contract — regardless of package dimensions
+`carrier_billing_account` is normalised to uppercase before comparison. All conditions are defined and frozen in `prepare.py`.
 
-Dimension thresholds are the **p92** of the scan dimension distribution. `carrier_billing_account` is normalised to uppercase before comparison. Both conditions are defined and frozen in `prepare.py`.
+> **Note on current implementation**: The `prepare.py` in this repo derives the target using p92-approximated dimension thresholds (scan_volume ≤ 2,016 in³, scan_girth ≤ 40 in) in addition to the `carrier_billing_account = 'SOYO'` flag. The p92 thresholds are a proxy for the actual business rules above and should be replaced with the exact values in a future iteration of `prepare.py`.
 
 **Class distribution** (all 300k downloaded rows retained):
-- Fits Mercari (`True`): **90.77%** (272,316)
-- Oversized / SOYO (`False`): **9.23%** (27,684)
+- Ships with Mercari / non-SOYO (`False`): **90.77%** (272,316)
+- SOYO (`True`): **9.23%** (27,684)
 - Class ratio: ~9.8:1
 
 ---
 
 ## Optimization Objective
 
-**Maximize the F1-Score of the Oversized class** (`pos_label=0`) averaged across 5 locked stratified folds. This is the `val_metric` printed by `train.py` and parsed by `eval.py`.
+**Maximize the F1-Score of the SOYO class** (`pos_label=0`, i.e. `soyo=True`) averaged across 5 locked stratified folds. This is the `val_metric` printed by `train.py` and parsed by `eval.py`.
 
-The class imbalance means default-threshold classifiers heavily bias toward the majority class. The agent must find features and hyperparameters that improve minority-class discrimination.
+The class imbalance (~9:1 non-SOYO:SOYO) means default-threshold classifiers heavily bias toward the majority class. The agent must find features and hyperparameters that improve minority-class (SOYO) discrimination.
 
 ---
 
@@ -129,7 +144,7 @@ The class imbalance means default-threshold classifiers heavily bias toward the 
 
 Sellers frequently misreport package dimensions. M1 estimates what the carrier will actually scan.
 
-**Input** (all available at label creation time):
+**Input** (all available at listing time):
 - `seller_input_length`, `seller_input_width`, `seller_input_height`
 - `label_weight_lb`
 - `shipping_class_name`, `service_class`, `carrier` (ordinal-encoded)
@@ -140,9 +155,9 @@ Sellers frequently misreport package dimensions. M1 estimates what the carrier w
 
 ---
 
-### Model 2 — Eligibility Classifier
+### Model 2 — SOYO Classifier
 
-Given everything known at label creation time — including M1's predicted scan dimensions — predict whether the package fits Mercari's service.
+Given everything known at listing time — including M1's predicted scan dimensions — predict whether the package will trigger SOYO.
 
 **Input** (pre-computed base features from `prepare.py` + M1 predictions from within the fold):
 - Seller dims + derived: `seller_volume`, `seller_girth`, `seller_max_dim`
@@ -152,7 +167,7 @@ Given everything known at label creation time — including M1's predicted scan 
 - M1 predicted scan dims (added in `extra_features()` inside `train.py`)
 - `label_weight_lb`, `shipping_class_name`, `service_class`, `carrier`
 
-**Output**: Binary prediction + probability score
+**Output**: Binary SOYO prediction + probability score
 
 **Model**: XGBoost classifier; class weighting via `build_sample_weights()` (editable by agent)
 
@@ -160,7 +175,7 @@ Given everything known at label creation time — including M1's predicted scan 
 
 ### Threshold Tuning
 
-The classification threshold is swept from 0.10 to 0.90 per fold to find the value that maximises F1 on the oversized class. The sweep is performed on the **validation split**; the best threshold is then applied to the **held-out test split** to produce the fold's `val_metric`. Threshold and test evaluation never share the same data.
+The classification threshold is swept from 0.10 to 0.90 per fold to find the value that maximises F1 on the SOYO class. The sweep is performed on the **validation split**; the best threshold is then applied to the **held-out test split** to produce the fold's `val_metric`. Threshold and test evaluation never share the same data.
 
 ---
 
@@ -170,7 +185,7 @@ The classification threshold is swept from 0.10 to 0.90 per fold to find the val
 
 1. Loads and concatenates all `data/scan_data_*.parquet` files
 2. Casts numeric columns to `float32`
-3. Derives the target variable — packages exceeding the p92 dimension thresholds **or** with `carrier_billing_account = 'SOYO'` (case-insensitive) are labelled oversized
+3. Derives the target variable — packages with `carrier_billing_account = 'SOYO'` (case-insensitive) **or** exceeding the dimension/weight thresholds are labelled SOYO (`True`)
 4. Engineers base features: `seller_volume`, `seller_girth`, `seller_max_dim`; `has_label_dims` indicator (1.0 / 0.0); `label_length/width/height` filled with 0 when absent; `label_volume`, `label_girth`
 5. Cleans rows — two filters applied sequentially:
    - **Null drop** (~1,200 rows): drops rows missing any required non-null column (`seller_input_*`, `scan_*`, `label_weight_lb`, categorical cols). Rows with null `label_length/width/height` are **kept** and handled via 0-fill + `has_label_dims`.
@@ -220,7 +235,7 @@ Only the `BEGIN EXPERIMENT … END EXPERIMENT` block in `train.py`:
 
 - `M1_PARAMS` — XGBoost hyperparameters for the dimension correction regressor
 - `M2_PARAMS` — XGBoost hyperparameters for the eligibility classifier
-- `build_sample_weights()` — per-sample class weighting strategy for M2 training (default: inverse-frequency upweighting of the oversized class)
+- `build_sample_weights()` — per-sample class weighting strategy for M2 training (default: inverse-frequency upweighting of the SOYO class)
 - `extra_features()` — adds engineered features to M2's input beyond the base set
 
 The folds, feature matrices, and target definitions are all frozen in `prepared_data.pkl` — the agent cannot change what it trains on, only how it trains.
