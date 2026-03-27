@@ -447,3 +447,15 @@
 
 **Pre-run expectation**: Close to 0.364174, possibly neutral.
 
+**Result**: 0.367800 — KEEP (+0.003626). subsample=0.75 beats 0.7! The row-sampling sweet spot shifted from 0.7 to 0.75 with the lr=0.04, min_child=4 config. best_val_metric = 0.367800. Try subsample=0.8 to see if trend continues or 0.75 is the peak.
+
+---
+
+## Experiment 33 — subsample=0.8
+
+**Hypothesis**: subsample trend with new config: 0.6: collapsed, 0.7: 0.364, 0.75: 0.368. Try 0.8 to see if it continues up or 0.75 is the peak.
+
+**Implementation**: Change subsample=0.75→0.8.
+
+**Pre-run expectation**: Probably worse (we know 0.8 was worse than 0.7 with old config), but worth confirming with current config.
+
