@@ -30,8 +30,8 @@ RANDOM_STATE  = 42
 
 # ── Model 1 hyperparameters (XGBoost Regressor — predicts scan dims) ──────────
 M1_PARAMS = dict(
-    n_estimators    = 600,
-    max_depth       = 10,
+    n_estimators    = 400,
+    max_depth       = 8,
     learning_rate   = 0.03,
     subsample       = 0.8,
     colsample_bytree= 0.8,
