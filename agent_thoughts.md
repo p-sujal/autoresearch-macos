@@ -47,3 +47,17 @@
 
 **Pre-run expectation**: Should be close to or slightly better than 0.255442. The scale_pos_weight approach is cleaner than explicit sample weights for XGBoost.
 
+**Result**: 0.197226 — DISCARD. scale_pos_weight is worse than explicit sample weights. XGBoost responds better to external inverse-frequency sample_weight than its internal scale_pos_weight for this dataset. Do not retry scale_pos_weight alone.
+
+**Next Steps**: Keep default inverse-frequency sample weights. Try early stopping with n_estimators=1000, early_stopping_rounds=30, eval_metric="aucpr" (minority-class aware metric). The eval_set is already passed by approach_a.run_cv() so this should work.
+
+---
+
+## Experiment 4 — XGB Early Stopping + aucpr eval metric
+
+**Hypothesis**: The default 200 trees may underfit. eval_metric="aucpr" (precision-recall AUC) weights the minority class more than logloss — stopping on this metric should find a better operating point for F1. Keep inverse-frequency sample weights (the effective lever confirmed in baseline).
+
+**Implementation**: CLASSIFIER_PARAMS with n_estimators=1000, early_stopping_rounds=30, eval_metric="aucpr". Restore default build_sample_weights (inverse-frequency). Remove CLASSIFIER_PARAMS override from failed experiments.
+
+**Pre-run expectation**: Should improve over 0.255442 by stopping at a better tree count with a minority-class aware stopping criterion.
+
