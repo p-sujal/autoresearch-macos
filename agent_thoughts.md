@@ -403,3 +403,17 @@
 
 **Pre-run expectation**: May improve or confirm 4 is the sweet spot with lr=0.04.
 
+**Result**: 0.359960 — DISCARD. min_child=3 worse than 4. min_child=4 confirmed optimal with lr=0.04.
+
+**Next Steps**: Try colsample_bytree=0.75 (between 0.7 and 0.8) — the optimal may have shifted with lr=0.04.
+
+---
+
+## Experiment 30 — colsample_bytree=0.75
+
+**Hypothesis**: The colsample optimal was found with lr=0.05. With lr=0.04 and min_child=4, the optimal might shift slightly. Try 0.75 as a fine-tune.
+
+**Implementation**: Change colsample_bytree=0.7→0.75. Restore min_child_weight=4.
+
+**Pre-run expectation**: Close to 0.364174 — either marginal gain or confirms 0.7 is still optimal.
+
