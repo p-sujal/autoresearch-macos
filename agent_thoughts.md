@@ -477,3 +477,19 @@ Variance is low (±0.0051), which is good — the signal is stable across folds.
 - Analysis: The hyperparameter space around the current best is exhausted — depth/lr/n_est/subsample/colsample/min_child_weight/reg_alpha all explored. Feature engineering also saturated (only dim-weight features stuck).
 
 **SECOND PIVOT**: Try XGBoost's `max_delta_step` parameter, specifically designed for imbalanced classification. Setting max_delta_step=1 makes the update step more conservative and is recommended by XGBoost docs for highly imbalanced problems. This is a completely untried axis. Reset consecutive discard counter.
+
+---
+
+## Experiment 28 — M2 max_delta_step=1 (SECOND PIVOT)
+
+**Hypothesis**: `max_delta_step` constrains the maximum step each leaf weight can take during gradient update. For imbalanced data, unconstrained gradient steps can cause the minority class gradient to explode. Setting max_delta_step=1 makes updates more conservative, potentially preventing the minority class from dominating individual tree updates. XGBoost docs explicitly recommend this for imbalanced classification.
+
+**Implementation**:
+- M2: add max_delta_step=1 to current best config (no other changes)
+
+**Result**: val_metric=0.568720 (-0.001098 vs current best). **DISCARD**
+- Folds: [0.5737, 0.5658, 0.5733, 0.5594, 0.5713]
+- max_delta_step=1 constrains the updates too much — the conservative steps hurt folds 2 and 4.
+- Reverting.
+
+**Next Steps**: Try a more aggressive sample weight — the current sqrt (~3x) has been helpful. What about a fractional weight like 1.5x (even softer than sqrt)? Or try the combination approach: tune n_est upward slightly (2200 or 2500 with lr=0.01) to see if we can squeeze a tiny bit more. Though that was already tried at 0.008/2500 and failed. Maybe 0.01/2500 (same lr, more trees) has marginally different effect.

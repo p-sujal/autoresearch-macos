@@ -27,3 +27,4 @@ c2b99d1	0.569147	discard	M2 min_child_weight=10 too restrictive
 9d1aed9	0.568329	discard	re-try carrier correction ratios with tuned M2 — still harmful
 9fd4eda	0.569074	discard	M1 subsample=0.7 colsample_bytree=0.7 OOF diversity
 38da958	0.569037	discard	M2 colsample_bytree=0.6 alone — SECOND PIVOT triggered
+213e2f6	0.568720	discard	M2 max_delta_step=1 imbalanced classification pivot
