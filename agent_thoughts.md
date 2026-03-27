@@ -145,3 +145,17 @@
 
 **Pre-run expectation**: May beat 0.335860 — different algorithm family, new ceiling possible.
 
+**Result**: 0.022561 — DISCARD (near-control collapse). is_unbalance=True in LightGBM produces poorly calibrated probabilities — threshold sweep finds no usable signal. LightGBM direction abandoned. Do not retry LGBM with is_unbalance for approach_a.
+
+**Next Steps**: Return to XGBoost winning config. Try sqrt sample weighting (hypothesis 9A — softer than 9x default) on top of the best XGBoost config. The baseline used full 9x and won; sqrt (~3x) is a middle ground that may give better precision/recall balance.
+
+---
+
+## Experiment 11 — Sqrt sample weighting on winning XGB config
+
+**Hypothesis**: The default 9x upweighting is aggressive. sqrt(9) ≈ 3x is softer and gives the model more latitude to be precise on majority while still upweighting minority. Combined with the winning config (subsample=0.7, colsample=0.7, min_child_weight=3, aucpr, patience=50), this might improve precision without sacrificing recall.
+
+**Implementation**: Restore winning XGB CLASSIFIER_PARAMS. In build_sample_weights, return sqrt(n_majority/n_minority) weight for minority class.
+
+**Pre-run expectation**: May improve over 0.335860 if the current config is over-upweighting minority.
+
