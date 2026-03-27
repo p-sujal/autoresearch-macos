@@ -79,15 +79,12 @@ approach.M2_PARAMS = dict(
 # approach_a uses CLASSIFIER_PARAMS — early stopping with aucpr (minority-class aware)
 approach.CLASSIFIER_PARAMS = dict(
     architecture        = "catboost",
-    iterations          = 1000,     # allow more iterations with early stopping
+    iterations          = 750,      # lr=0.03 needs more iterations for same capacity as lr=0.04 x 500
     depth               = 6,
-    learning_rate       = 0.04,
+    learning_rate       = 0.03,     # finer steps (XGB lr=0.03 gave marginal keep too)
     rsm                 = 0.8,
     subsample           = 0.8,
     bootstrap_type      = "Bernoulli",
-    eval_metric         = "AUC",    # validation metric for early stopping (od_wait)
-    od_type             = "Iter",   # stop when metric doesn't improve for od_wait iters
-    od_wait             = 50,       # patience = 50 (same as XGB early_stopping_rounds)
     random_seed         = 42,
     verbose             = 0,
 )

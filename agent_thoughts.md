@@ -725,3 +725,17 @@
 **Implementation**: iterations=1000, eval_metric="AUC", od_type="Iter", od_wait=50. Restore weight=2.0.
 
 **Pre-run expectation**: High potential — if eval_set passes successfully to CatBoost, early stopping may significantly improve results like it did for XGB.
+
+**Result**: 0.374218 — DISCARD. AUC early stopping stops too soon — fold 3 drops 0.4305→0.4135. Fixed 500 iterations without early stopping are better. CatBoost early stopping direction abandoned.
+
+**Next Steps**: Try lr=0.03 + iterations=750. XGB had a marginal keep at lr=0.03 vs 0.04. For CatBoost, 750 iterations at lr=0.03 ≈ equivalent learning capacity to 500 at lr=0.04. Finer gradient steps may converge to a better minimum.
+
+---
+
+## Experiment 53 — CatBoost lr=0.03 iterations=750
+
+**Hypothesis**: Lower learning rate with proportionally more iterations gives finer gradient steps. XGB showed lr=0.03 gave a marginal improvement over lr=0.04 (though lr=0.04 was ultimately better after more tuning). For CatBoost's symmetric trees, finer updates may help capture the minority class boundary more precisely.
+
+**Implementation**: lr=0.04→0.03, iterations=500→750. Remove od/eval_metric params. Keep subsample=0.8, rsm=0.8, depth=6, weight=2.0.
+
+**Pre-run expectation**: Marginal gain or slight loss — learning rate is already near-optimal.
