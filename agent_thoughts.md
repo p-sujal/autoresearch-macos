@@ -473,3 +473,17 @@
 
 **Pre-run expectation**: Could improve slightly. Risk of stability issues but 0.65 is more moderate than 0.6.
 
+**Result**: 0.333719 — DISCARD. colsample=0.65 is much worse. 0.7 is the minimum for stable column sampling. Do not go below 0.7.
+
+**Next Steps**: 2 consecutive discards. Try gamma=0.05 (minimum loss reduction per split). Earlier we tried gamma=0.1 combined with scale_pos_weight=9 (exp3, 0.197) — that was a bad combination. Now with the tuned config and weight=2.0, a small gamma may add useful split quality filtering.
+
+---
+
+## Experiment 35 — gamma=0.05
+
+**Hypothesis**: gamma requires a minimum loss reduction for each split. A small value (0.05) filters out weak splits that barely improve the model, potentially giving cleaner boundaries on the minority class.
+
+**Implementation**: Add gamma=0.05 to winning CLASSIFIER_PARAMS. Restore colsample=0.7.
+
+**Pre-run expectation**: Small gain or neutral. Previous gamma=0.1 failed (but was combined with scale_pos_weight=9).
+
