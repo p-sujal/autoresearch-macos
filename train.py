@@ -33,6 +33,7 @@ M1_PARAMS = dict(
     n_estimators    = 400,
     max_depth       = 8,
     learning_rate   = 0.03,
+    min_child_weight= 3,
     subsample       = 0.8,
     colsample_bytree= 0.8,
     random_state    = RANDOM_STATE,

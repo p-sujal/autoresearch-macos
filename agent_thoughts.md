@@ -545,3 +545,26 @@ Variance is low (±0.0051), which is good — the signal is stable across folds.
 - Reverting. This confirms depth=8/400 trees is the right M1 config.
 
 **Next Steps**: Final attempt before asking to stop — try M1 min_child_weight=3. Never tried M1 regularization. Better-regularized M1 OOF predictions might produce better M2 training features. (Restoring to depth=8, n_est=400.)
+
+---
+
+## Experiment 32 — M1 min_child_weight=3 (M1 regularization)
+
+**Hypothesis**: M1 has no min_child_weight constraint (default=1). Adding min_child_weight=3 prevents splits on very small clusters, potentially improving the quality of OOF scan dimension predictions by avoiding overfit to noise in the training set. Better M1 OOF predictions → better pred_volume/girth → better M2 training.
+
+**Implementation**: M1_PARAMS only:
+- add min_child_weight=3 (n_est=400, depth=8 retained)
+
+**Result**: val_metric=0.569121 (-0.000697 vs current best). **DISCARD**
+- Folds: [0.5735, 0.5680, 0.5730, 0.5584, 0.5727] — fold 4 dropped to 0.5584 again.
+- M1 min_child_weight=3 doesn't help. Fold 2 improved (0.5680!) but fold 4 dropped. The M1 OOF quality is not the limiting factor.
+- **10 CONSECUTIVE DISCARDS → "ASK TO STOP" CRITERION MET.**
+
+## Convergence Assessment
+
+The model appears converged. The remaining gap to what's likely achievable with this architecture is very small. Further improvements would require:
+1. New features with genuinely different domain signal (not in the backlog)
+2. A fundamentally different pipeline (e.g., stacking M2 with another model type)
+3. More data or external features
+
+**Pausing to ask user for direction.**
