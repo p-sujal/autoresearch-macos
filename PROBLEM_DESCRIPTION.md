@@ -156,7 +156,14 @@ Encoding: **0 = SOYO** (minority, positive class for F1), **1 = fits Mercari** (
 - **Single dimension is the dominant trigger** (77%) — M1's max-dimension prediction is more important than volume for M2.
 - **Weight threshold is almost never hit** (7 rows in 1.67M) — practically irrelevant for modeling, though retained in the label definition for correctness.
 - **`carrier_billing_account = 'SOYO'` is 99.5% voluntary** — 407 of 409 billing-SOYO rows are within all thresholds. The old label was almost entirely noise from voluntary SOYO. Only 2 rows are both billing-SOYO and threshold-exceeding.
-- **Forced SOYO packages mostly flow through Mercari billing** — 2,738 of 2,740 threshold-exceeding packages do not have billing=`'SOYO'`, suggesting the SOYO detection at scan time is inconsistently applied historically.
+- **Operational SOYO detection is inconsistently applied** — 2,738 of 2,740 threshold-exceeding packages have `is_soyo_label = false` and were billed through Mercari anyway. The carrier does not reliably flag oversized packages at scan time. This makes threshold-based label derivation the only reliable ground truth.
+
+### Schema fields investigated and ruled out
+
+| Field | Finding |
+|---|---|
+| `is_soyo_label` | Boolean alias of `carrier_billing_account = 'SOYO'` — identical distribution, captures voluntary SOYO only. Not a useful target or feature. |
+| `dimensional_weight_lb` | Computed from carrier-scanned dimensions (`matches_scan_dims` ≈ 47k vs `matches_label_dims` ≈ 6). Not available at listing time — cannot be used as a feature. The manually engineered `seller_dim_wt = seller_l × seller_w × seller_h / 139` remains the correct listing-time proxy. |
 
 > **Data volume note**: The local 300k sample contains 498 positive examples. Downloading the full 1.67M rows yields ~2,740 positives — 5.5× more signal. Given the extreme imbalance (601:1), expanding the dataset is the highest-leverage improvement available before any modeling changes.
 
