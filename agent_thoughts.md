@@ -131,3 +131,17 @@
 
 **Pre-run expectation**: Small improvement or neutral over 0.335860.
 
+**Result**: 0.334683 — DISCARD (just below threshold: 0.335860 + 0.0001 = 0.335960). L1 regularization barely misses. reg_alpha direction exhausted.
+
+**Next Steps**: XGB regularization converging — subsample/colsample/min_child_weight/reg_alpha all explored. Pivot to LightGBM for a completely different boosting algorithm. Note: LGBM early stopping requires callbacks in fit(), which can't be set from CLASSIFIER_PARAMS in approach_a — use fixed n_estimators=500 instead.
+
+---
+
+## Experiment 10 — LightGBM with is_unbalance, num_leaves=63
+
+**Hypothesis**: LightGBM uses leaf-wise growth (vs XGBoost's level-wise), which can find better splits in sparse minority-class regions. With is_unbalance=True (equivalent to inverse-frequency weighting), num_leaves=63, and the same subsampling ratios as the winning XGB config, LGBM may capture different decision boundary structure.
+
+**Implementation**: CLASSIFIER_PARAMS with architecture="lgbm", n_estimators=500, num_leaves=63, learning_rate=0.05, subsample=0.7, colsample_bytree=0.7, min_child_samples=20, is_unbalance=True, verbose=-1. Return None from build_sample_weights.
+
+**Pre-run expectation**: May beat 0.335860 — different algorithm family, new ceiling possible.
+
