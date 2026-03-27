@@ -697,3 +697,17 @@
 **Implementation**: Change subsample=0.8→0.85. Keep all other winning params.
 
 **Pre-run expectation**: May continue improving or plateau/decline. Need to find the exact sweet spot.
+
+**Result**: 0.366812 — DISCARD. subsample=0.85 worse. subsample sweet spot: 0.75→0.373, 0.8→0.378, 0.85→0.367. subsample=0.8 confirmed optimal for CatBoost.
+
+**Next Steps**: Try weight=3.0. XGB's weight sensitivity (2.5 collapsed, 2.0 optimal) may not transfer. CatBoost's ordered boosting handles weights differently in gradient computation. weight=3.0 was the sqrt-style winner for XGB before the final weight=2.0 refinement.
+
+---
+
+## Experiment 51 — CatBoost weight=3.0 (test XGB-specific weight sensitivity)
+
+**Hypothesis**: XGB's weight=2.5 collapse was XGB-specific gradient instability. CatBoost uses ordered boosting with a different gradient computation. weight=3.0 (the sqrt-style level) may work well for CatBoost's minority class upweighting without the collapse seen in XGB.
+
+**Implementation**: Change build_sample_weights to return 3.0 for minority class. Keep subsample=0.8, rsm=0.8, depth=6, lr=0.04, iterations=500.
+
+**Pre-run expectation**: May improve — XGB and CatBoost have different gradient sensitivities.
