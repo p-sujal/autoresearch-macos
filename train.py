@@ -93,14 +93,20 @@ def build_sample_weights(y_cl_tr: np.ndarray) -> np.ndarray:
       Do NOT combine both or the imbalance correction is applied twice.
     - class 0 = oversized (minority), class 1 = fits Mercari (majority)
     """
-    return None   # resampling handles imbalance — no double-counting
+    n_minority, n_majority = np.bincount(y_cl_tr)
+    return np.where(y_cl_tr == 0, n_majority / n_minority, 1.0).astype("float32")
 
 
 approach.build_sample_weights = build_sample_weights
 
 # ── Resampling strategy (optional — Lever 7) ──────────────────────────────────
-from resample_strategies import undersample_majority
-approach.resample_training = lambda X, y: undersample_majority(X, y, ratio=5)
+# Default: no resampling (no-op). Uncomment one of the lines below to override.
+# If resampling balances the classes, return None from build_sample_weights above
+# to avoid applying imbalance correction twice.
+#
+# from resample_strategies import undersample_majority, smote_oversample
+# approach.resample_training = lambda X, y: undersample_majority(X, y, ratio=10)
+# approach.resample_training = smote_oversample   # requires imbalanced-learn
 
 
 def extra_features(X_base: np.ndarray, pred_dims: np.ndarray,
