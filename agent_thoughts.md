@@ -391,3 +391,15 @@
 
 **Pre-run expectation**: Close to 0.362720 — either marginal improvement or confirms 5 is still optimal.
 
+**Result**: 0.364174 — KEEP (+0.001454). min_child=4 beats 5 with lr=0.04. The lr change shifted the optimal min_child. best_val_metric = 0.364174. Try min_child=3 to see if trend continues downward.
+
+---
+
+## Experiment 29 — min_child_weight=3
+
+**Hypothesis**: min_child: 4→3. With lr=0.05 we found 5>3; with lr=0.04 we see 4>5. The optimal min_child may be even lower with the finer lr. Try 3.
+
+**Implementation**: Change min_child_weight=4→3.
+
+**Pre-run expectation**: May improve or confirm 4 is the sweet spot with lr=0.04.
+
