@@ -460,3 +460,20 @@ Variance is low (±0.0051), which is good — the signal is stable across folds.
 - 4 consecutive discards. Reverting.
 
 **Next Steps**: 4 consecutive discards — near the pivot threshold again. Try one more targeted experiment: M2 colsample_bytree=0.6 alone (without changing subsample). Exp 23 tried both together but maybe colsample alone is helpful. If that also discards, trigger second pivot.
+
+---
+
+## Experiment 27 — M2 colsample_bytree=0.6 alone
+
+**Hypothesis**: Exp 23 tried subsample=0.5 + colsample=0.6 together (too aggressive). But colsample=0.6 alone might be beneficial. With depth=3 and only 7 features in M1 + 8 extra features = ~24 total features in M2, using 60% per tree means ~14 features per tree — which is still plenty for a depth-3 tree (max 7 splits per tree). Might improve diversity.
+
+**Implementation**:
+- M2: colsample_bytree=0.6 (subsample stays at 0.6, everything else unchanged)
+
+**Result**: val_metric=0.569037 (-0.000781 vs current best). **DISCARD**
+- Folds: [0.5745, 0.5654, 0.5729, 0.5604, 0.5721]
+- colsample_bytree=0.6 is confirmed suboptimal. 0.7 is the right level for feature subsampling.
+- **5 CONSECUTIVE DISCARDS → SECOND PIVOT TRIGGERED.**
+- Analysis: The hyperparameter space around the current best is exhausted — depth/lr/n_est/subsample/colsample/min_child_weight/reg_alpha all explored. Feature engineering also saturated (only dim-weight features stuck).
+
+**SECOND PIVOT**: Try XGBoost's `max_delta_step` parameter, specifically designed for imbalanced classification. Setting max_delta_step=1 makes the update step more conservative and is recommended by XGBoost docs for highly imbalanced problems. This is a completely untried axis. Reset consecutive discard counter.
