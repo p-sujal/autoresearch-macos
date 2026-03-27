@@ -360,3 +360,20 @@ Variance is low (±0.0051), which is good — the signal is stable across folds.
 - Reverting.
 
 **Next Steps**: Explore regularization parameters — try reg_lambda (L2) higher than default (1.0) to add more weight regularization. Or try subsample=0.6 for more stochasticity. Or try adding L1 reg_alpha=0.1. These are orthogonal to the lr/depth axes we've exhausted.
+
+---
+
+## Experiment 21 — M2 add reg_alpha=0.1 L1 regularization
+
+**Hypothesis**: L1 regularization (reg_alpha) promotes sparsity in leaf weights, which can help with the minority class boundary by preventing individual trees from making very confident splits. Default is 0. Adding reg_alpha=0.1 (light L1) may smooth the minority-class predictions without disrupting the well-tuned depth/lr/n_est config.
+
+**Implementation**:
+- M2: add reg_alpha=0.1 to current best config (n_est=2000, depth=3, lr=0.01)
+- Keep everything else
+
+**Result**: val_metric=0.569288 (-0.000103 vs current best). **DISCARD**
+- Folds: [0.5740, 0.5663, 0.5736, 0.5610, 0.5721]
+- reg_alpha=0.1 adds marginal noise. The current config without it is already well-regularized via depth=3, min_child_weight=5, subsample, colsample_bytree. Extra L1 isn't needed.
+- 2 consecutive discards. Reverting.
+
+**Next Steps**: Try subsample=0.6 (more stochasticity per tree). Or try adding the carrier correction ratios (Exp 2 was discarded on the original M2 config — now with the well-tuned shallower M2, they might help).

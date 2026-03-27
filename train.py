@@ -49,6 +49,7 @@ M2_PARAMS = dict(
     min_child_weight= 5,
     subsample       = 0.8,
     colsample_bytree= 0.7,
+    reg_alpha       = 0.1,
     eval_metric     = "logloss",
     random_state    = RANDOM_STATE,
     n_jobs          = -1,
