@@ -529,3 +529,17 @@
 
 **Pre-run expectation**: Unknown — first well-tuned LGBM run with proper weights. May or may not beat 0.367800.
 
+**Result**: 0.284127 — DISCARD. LGBM without aucpr early stopping can't match XGB. The aucpr-guided stopping is the key enabler that can't be replicated in LGBM from CLASSIFIER_PARAMS (early stopping needs callbacks in fit()). LGBM direction abandoned.
+
+**Next Steps**: Pivot to Random Forest. RF doesn't need early stopping (it converges naturally with more trees). Different ensemble mechanism — may capture different signal. class_weight="balanced_subsample" for native imbalance handling.
+
+---
+
+## Experiment 39 — Random Forest with balanced_subsample
+
+**Hypothesis**: RF is a bagging ensemble (not boosting). It doesn't overfit with depth when trees are many. class_weight="balanced_subsample" rebalances per-tree using bootstrap samples. With max_features=0.7 (similar to colsample), min_samples_leaf=3, n_estimators=300, RF may find a different and complementary boundary to XGB.
+
+**Implementation**: CLASSIFIER_PARAMS with architecture="rf", n_estimators=300, max_features=0.7, min_samples_leaf=3, class_weight="balanced_subsample". Return None from build_sample_weights.
+
+**Pre-run expectation**: Unknown — completely fresh algorithm. RF often underperforms XGB on tabular data but worth trying to break the ceiling.
+

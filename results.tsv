@@ -38,3 +38,4 @@ ce2da73	0.210542	discard	weight=2.5 (collapsed with lr=0.04 config, weight=2.0 i
 220dc29	0.359097	discard	gamma=0.05 (filters too many splits, hurts performance)
 c9de0ac	0.355372	discard	max_depth=5 (between 4 and 6, still worse than 6)
 c33b5d5	0.367800	discard	grow_policy=lossguide max_leaves=64 (identical result, XGB converged — PIVOT)
+894d54f	0.284127	discard	LGBM sqrt weights n_estimators=500 (no aucpr early stopping, can't match XGB)
