@@ -79,12 +79,13 @@ approach.M2_PARAMS = dict(
 # approach_a uses CLASSIFIER_PARAMS — early stopping with aucpr (minority-class aware)
 approach.CLASSIFIER_PARAMS = dict(
     architecture        = "catboost",
-    iterations          = 1000,
+    iterations          = 500,
     depth               = 6,
     learning_rate       = 0.04,
     rsm                 = 0.7,      # column sampling ratio (≈ colsample_bytree in XGB)
     subsample           = 0.75,     # row sampling (requires bootstrap_type=Bernoulli)
     bootstrap_type      = "Bernoulli",
+    min_data_in_leaf    = 5,        # stronger leaf protection (≈ min_child_weight in XGB)
     random_seed         = 42,
     verbose             = 0,
 )

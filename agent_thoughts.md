@@ -599,3 +599,17 @@
 **Implementation**: Change iterations=500→1000. Keep all other params.
 
 **Pre-run expectation**: If model is underfit, F1 should increase. If overfit, F1 may decrease.
+
+**Result**: 0.372457 — DISCARD. Model converged at 500 iterations — fold results nearly identical (only fold 5 differs by 0.003). 1000 iterations is not needed.
+
+**Next Steps**: Add min_data_in_leaf=5 (CatBoost equivalent of XGB's min_child_weight). In XGB, min_child_weight=4 (vs default ~1) gave +0.006. Same lever may help CatBoost reduce overfitting.
+
+---
+
+## Experiment 44 — CatBoost min_data_in_leaf=5
+
+**Hypothesis**: CatBoost's default min_data_in_leaf=1 allows very small leaves. With 300k+ rows and heavy imbalance, small leaves may overfit to noise in the minority class. Setting min_data_in_leaf=5 adds the same leaf protection that min_child_weight=4 provided for XGB (+0.006).
+
+**Implementation**: Add min_data_in_leaf=5 to the winning CatBoost config (iterations=500, depth=6, lr=0.04, rsm=0.7, subsample=0.75, bootstrap=Bernoulli, weight=2.0).
+
+**Pre-run expectation**: Should reduce variance and push mean F1 above 0.373101.
