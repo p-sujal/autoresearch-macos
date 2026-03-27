@@ -75,3 +75,17 @@
 
 **Pre-run expectation**: Should be close to or slightly above 0.309809. Shallower trees are a common win for imbalanced tabular problems.
 
+**Result**: 0.275257 — DISCARD. Shallower trees + slower lr is worse. The deeper/faster config stopped at the right point. Depth=6 captures necessary feature interactions (threshold proximity cross-products) that depth=4 misses. Do not retry shallower trees.
+
+**Next Steps**: Keep depth=6, lr=0.05, aucpr, early stopping. Try light regularization on top: min_child_weight=3 (prevents tiny leaves) + slightly tighter colsample_bytree=0.7.
+
+---
+
+## Experiment 6 — Add min_child_weight=3 to winning config
+
+**Hypothesis**: The winning config (depth=6, lr=0.05, n_estimators=1000, early_stopping, aucpr) may split on very small minority-class leaf nodes. min_child_weight=3 prevents splits that have fewer than 3 weighted instances in a leaf, reducing overfit to minority outliers. Pair with colsample_bytree=0.7 for additional variance reduction.
+
+**Implementation**: Restore winning CLASSIFIER_PARAMS (depth=6, lr=0.05, n_estimators=1000, rounds=30, aucpr), add min_child_weight=3, colsample_bytree=0.7.
+
+**Pre-run expectation**: Small improvement over 0.309809, within ±0.01.
+
