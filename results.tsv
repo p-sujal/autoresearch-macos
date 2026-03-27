@@ -29,3 +29,4 @@ c2b99d1	0.569147	discard	M2 min_child_weight=10 too restrictive
 38da958	0.569037	discard	M2 colsample_bytree=0.6 alone — SECOND PIVOT triggered
 213e2f6	0.568720	discard	M2 max_delta_step=1 imbalanced classification pivot
 4b9273f	0.569731	discard	M2 n_est=2500 lr=0.01 with subsample=0.6 — narrow miss
+744eb3b	0.569369	discard	M2 n_est=3000 lr=0.01 more trees — n_est converged at 2000

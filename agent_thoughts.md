@@ -511,3 +511,20 @@ Variance is low (±0.0051), which is good — the signal is stable across folds.
 - 2 consecutive discards after second pivot. Reverting.
 
 **Next Steps**: Try n_est=3000 with lr=0.01 to see if more trees at this lr converge better. The variance is clearly improving with more trees, and the mean might catch up. Also note: 2500 trees vs 2000 had 5 fold changes: +2 folds, -2 folds — the model is right at the boundary of over/underfitting for different folds.
+
+---
+
+## Experiment 30 — M2 n_est=3000 lr=0.01
+
+**Hypothesis**: 2000 trees gave best mean (0.569818), 2500 gave best variance (±0.0042). 3000 trees may have even lower variance while recovering the mean. The trend from 2000→2500 shows folds 2/4/5 improving consistently — these may continue to improve at 3000, potentially beating the 2000-tree mean.
+
+**Implementation**:
+- M2: n_estimators=3000, lr=0.01 (everything else same)
+
+**Result**: val_metric=0.569369 (-0.000449 vs current best). **DISCARD**
+- Folds: [0.5735, 0.5661, 0.5741, 0.5618, 0.5713]
+- n_est sweep with subsample=0.6 clearly peaked at 2000 trees. Fold 3 improved (0.5741!) but others dropped. Clear oscillation pattern.
+- **8 consecutive discards since Exp 22.** 2 more before "Ask to Stop" criterion.
+- Reverting.
+
+**Next Steps**: Try M1 even deeper — depth=10, n_est=600. If M1's scan dimension predictions improve further, that cascades to better M2 features. This is a genuinely different direction from all M2 hyperparameter tuning.
