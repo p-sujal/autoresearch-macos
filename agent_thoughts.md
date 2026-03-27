@@ -201,3 +201,15 @@
 
 **Pre-run expectation**: May improve slightly over 0.352095, or confirm 3x is the sweet spot.
 
+**Result**: 0.332372 — DISCARD. weight=4 < sqrt≈3 < 9x (0.332 < 0.352 > 0.336). Non-monotonic — 3x is the sweet spot. Now probe 2x to confirm or find if it's even softer.
+
+---
+
+## Experiment 15 — weight=2.0 (softer than sqrt≈3)
+
+**Hypothesis**: If 3x > 4x > 9x, maybe 2x > 3x. Testing 2x to see if we're in a regime where lighter weighting always wins.
+
+**Implementation**: Change build_sample_weights to return np.where(y_cl_tr == 0, 2.0, 1.0).
+
+**Pre-run expectation**: If 2x < 3x, then sqrt is confirmed as the optimum and weighting direction is exhausted.
+
