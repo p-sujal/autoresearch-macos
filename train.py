@@ -80,9 +80,9 @@ approach.M2_PARAMS = dict(
 approach.CLASSIFIER_PARAMS = dict(
     architecture        = "catboost",
     iterations          = 500,
-    depth               = 7,         # symmetric trees at depth=7 have 128 leaves
+    depth               = 6,
     learning_rate       = 0.04,
-    rsm                 = 0.7,      # column sampling ratio (≈ colsample_bytree in XGB)
+    rsm                 = 0.9,      # continue rsm sweep: 0.7→0.731, 0.8→0.733, try 0.9
     subsample           = 0.75,     # row sampling (requires bootstrap_type=Bernoulli)
     bootstrap_type      = "Bernoulli",
     random_seed         = 42,

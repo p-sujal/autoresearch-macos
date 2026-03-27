@@ -641,3 +641,31 @@
 **Implementation**: Change depth=6→7. Remove l2_leaf_reg override (keep default). Keep all other winning params.
 
 **Pre-run expectation**: Unknown — genuinely different tree structure. May or may not help.
+
+**Result**: 0.371338 — DISCARD. CatBoost depth=7 overfits too — symmetric tree constraint not enough to prevent overfitting at 128 leaves. depth=6 confirmed optimal for CatBoost. 4 consecutive discards.
+
+**Next Steps**: Try rsm=0.8. With ~24 base features, rsm=0.7 selects ~17 features per split. This might be too sparse — CatBoost symmetric trees need to pick one feature for an ENTIRE level, so more feature options may help find better global splits. rsm=0.8 → ~19 features per level. If discard, trigger PIVOT.
+
+---
+
+## Experiment 47 — CatBoost rsm=0.8 (more features per symmetric split)
+
+**Hypothesis**: CatBoost selects one feature per entire tree level. With rsm=0.7 and ~24 features, it picks from ~17 candidates. With rsm=0.8 (~19 candidates), the model has more options for each symmetric split. This may find better global splits that capture minority class signal, especially for the threshold-proximity features.
+
+**Implementation**: Change rsm=0.7→0.8. Restore depth=6. Keep all other winning params.
+
+**Pre-run expectation**: May reduce variance by having better per-level split choices. If discard (5th consecutive), trigger PIVOT.
+
+**Result**: 0.373274 — KEEP! New best (+0.000173). Variance dropped ±0.035→±0.029. rsm=0.8 gives more options for symmetric split selection, improving stability and mean F1.
+
+**Next Steps**: Try rsm=0.9. The pattern rsm: 0.7→0.7310, 0.8→0.7332 is monotonically increasing. rsm=0.9 may continue the trend, or we may find a sweet spot at 0.8.
+
+---
+
+## Experiment 48 — CatBoost rsm=0.9
+
+**Hypothesis**: rsm=0.8 beats rsm=0.7 by +0.0002. Continuing the sweep: rsm=0.9 gives even more feature options per symmetric split level. With ~24 features, rsm=0.9 → ~22 candidates. May continue the upward trend, or may be too close to rsm=1.0 (no sampling benefit).
+
+**Implementation**: Change rsm=0.8→0.9. Keep all other winning params.
+
+**Pre-run expectation**: Incremental gain likely, but may plateau or decrease.

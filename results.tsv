@@ -46,3 +46,5 @@ c33b5d5	0.367800	discard	grow_policy=lossguide max_leaves=64 (identical result, 
 128f0ab	0.372457	discard	CatBoost iterations=1000 (model converged at 500, marginal regression)
 2ece9a4	0.373101	discard	CatBoost min_data_in_leaf=5 (identical to keep, no effect at depth=6)
 15125e3	0.363908	discard	CatBoost l2_leaf_reg=1 (worse than default=3, more regularization needed)
+e8100ac	0.371338	discard	CatBoost depth=7 (symmetric trees still overfit at depth=7, depth=6 optimal)
+6cc1d1f	0.373274	keep	CatBoost rsm=0.8 (more features per symmetric split, variance drops to ±0.029, +0.000173)
