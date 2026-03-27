@@ -177,6 +177,116 @@ The class imbalance (~601:1 non-SOYO:SOYO) means default-threshold classifiers w
 
 ---
 
+## Features & Data Engineering
+
+### Feature availability by prediction time
+
+The model is invoked at **label creation time** (after a sale, when the seller prints the shipping label). The following columns are available at that point:
+
+| Column | Source | Available at label creation? | Currently used? |
+|---|---|---|---|
+| `seller_input_length/width/height` | Seller entry at listing | Yes | Yes |
+| `label_weight_lb` | Seller-chosen weight class | Yes | Yes |
+| `shipping_class_name` | Seller-chosen class | Yes | Yes |
+| `service_class` | Derived from class | Yes | Yes |
+| `carrier` | Derived from class | Yes | Yes |
+| `label_length/width/height` | Label print time | Yes (when present) | Yes (0-filled) |
+| `label_min_weight_lb` | Shipping class lower bound | Yes | **No** |
+| `max_suggested_weight_lb` | Suggested class ceiling | Yes | **No** |
+| `min_suggested_weight_lb` | Suggested class floor | Yes | **No** |
+| `zip_code_from` / `state_from` | Seller return address | Yes | **No** |
+| `seller_id` | Seller account | Yes | **No** |
+| `scan_length/width/height` | Carrier scan | No — post-shipping | Target derivation only |
+| `dimensional_weight_lb` | Carrier invoice | No — from scan dims | Not usable |
+| `actual_weight_lb` | Carrier measurement | No — post-shipping | Not usable |
+
+---
+
+### Base features (currently computed in `prepare.py`)
+
+Derived from seller-reported dimensions:
+
+| Feature | Formula | Rationale |
+|---|---|---|
+| `seller_volume` | `l × w × h` | Total volumetric size |
+| `seller_girth` | `l + w + h` | Overall dimensional footprint |
+| `seller_max_dim` | `max(l, w, h)` | **Most important** — single-dimension trigger is 77% of SOYO |
+| `has_label_dims` | 1 if `label_length` is present, else 0 | Explicit missing-value indicator |
+| `label_volume` | `label_l × label_w × label_h` (0 if absent) | Label-time volumetric size |
+| `label_girth` | `label_l + label_w + label_h` (0 if absent) | Label-time footprint |
+
+---
+
+### Engineered features (candidates for `extra_features()` in `train.py`)
+
+#### Threshold proximity — how close is the package to triggering?
+
+| Feature | Formula | Rationale |
+|---|---|---|
+| `margin_to_max_dim` | `45 − seller_max_dim` | Negative = already exceeds single-dim threshold at listing |
+| `margin_to_volume` | `12376 − seller_volume` | Negative = already exceeds volume threshold at listing |
+| `margin_to_weight_oz` | `1600 − label_weight_lb × 16` | Distance from weight threshold |
+| `seller_exceeds_max_dim` | `seller_max_dim > 45` (binary) | Hard flag — certain SOYO regardless of M1 correction |
+| `seller_exceeds_volume` | `seller_volume > 12376` (binary) | Hard flag — certain SOYO regardless of M1 correction |
+
+Packages with negative margins are deterministic SOYO; packages near zero are the hard cases M2 must learn.
+
+#### DIM-weight features — carrier billing signal
+
+| Feature | Formula | Rationale |
+|---|---|---|
+| `seller_dim_wt` | `seller_volume / 139` | Carrier DIM weight from seller dims |
+| `pred_dim_wt` | `pred_volume / 139` | Carrier DIM weight from M1-corrected dims |
+| `dim_wt_ratio` | `seller_dim_wt / (label_weight_lb + ε)` | DIM weight vs. actual weight; high ratio = light-for-size = suspect |
+
+(From mar27 run: `dim_wt_ratio` was the single largest contributor, +55% of total gain.)
+
+#### Shipping class features — weight class boundary signal
+
+| Feature | Formula | Rationale |
+|---|---|---|
+| `weight_class_ratio` | `label_weight_lb / label_min_weight_lb` | How full is the chosen weight class? Near 1.0 = seller chose the minimum class |
+| `weight_above_min` | `label_weight_lb − label_min_weight_lb` | Absolute overage above minimum class weight |
+
+Sellers who choose a low-weight class for a physically large package are high-risk.
+
+#### Seller history features — behavioral signal (requires historical join)
+
+| Feature | Definition | Rationale |
+|---|---|---|
+| `seller_soyo_rate` | Fraction of seller's past shipments that triggered SOYO | Repeat offenders are strong predictors |
+| `seller_avg_dim_correction` | Mean `(scan_max_dim − seller_max_dim)` across past shipments | How much does this seller habitually under-report? |
+| `seller_shipment_count` | Total past shipments | Proxy for experience; new sellers under-report more |
+
+These require a join against historical data and a time-based split to prevent leakage. High-value but not available from the current dataset alone.
+
+#### Geographic features
+
+| Feature | Formula | Rationale |
+|---|---|---|
+| `zip3_from` | First 3 digits of `zip_code_from` | USPS SCF zone — regional proxy for item category mix |
+| `state_from` | `state_from` (ordinal-encoded) | Broader regional signal |
+
+#### M1-correction ratio features (Approach C only)
+
+| Feature | Formula | Rationale |
+|---|---|---|
+| `correction_max_dim` | `pred_max_dim − seller_max_dim` | How much did M1 correct the dominant dimension? |
+| `correction_volume_ratio` | `pred_volume / seller_volume` | Relative volumetric correction factor |
+
+---
+
+### Data strategy
+
+| Issue | Recommendation |
+|---|---|
+| **Too few positives** (498 in 300k) | Download full 1.67M rows → ~2,740 SOYO examples (5.5× more signal) |
+| **601:1 class imbalance** | Use class weights (built into tree models) + threshold tuning. Also try SMOTE on training folds only. |
+| **Seller history features** | Requires computing per-seller SOYO history on a time-ordered split to avoid leakage — treat as a future phase |
+| **Temporal leakage risk** | If adding time-based features (seller history), switch from random stratified CV to a rolling-window or forward-chaining CV |
+
+---
+
 ## Modeling Approaches
 
 Sellers frequently misreport package dimensions. The central challenge is that the features available at listing time (seller-reported dims) are noisy proxies for the scan dimensions the SOYO thresholds are actually applied to. Three approaches address this differently:
@@ -234,6 +344,47 @@ Same M1 correction step as Approach B, but replace the deterministic threshold c
 | Explainability | High | High | Medium |
 
 The current implementation uses Approach C. Approach A serves as a rule-based baseline to establish a floor. Approach B is a useful intermediate to isolate how much gain comes from M1 correction alone vs. M2's learned boundary.
+
+---
+
+### Model candidates
+
+#### M1 — Dimension correction (regression)
+
+| Model | Notes |
+|---|---|
+| **XGBoost Regressor** | Current. Strong baseline for tabular regression. |
+| **LightGBM Regressor** | Faster on large datasets; good first swap to try when scaling to 1.67M rows. |
+| **CatBoost Regressor** | Native categorical support for `carrier`, `service_class`, `shipping_class_name` without ordinal encoding. |
+| **Random Forest Regressor** | Produces prediction intervals useful for quantifying M1 uncertainty near thresholds. |
+| **Ridge Regression** | Linear baseline — tests whether the correction is linear in seller dims. |
+
+> **Alternative target**: Instead of predicting absolute scan dims, predict the **correction delta** (`scan_dim − seller_dim`). Deltas are smaller in scale and may be easier to regress accurately. Worth comparing directly.
+
+#### M2 / Final classifier (Approaches A and C)
+
+Given the extreme 601:1 imbalance, model choice and imbalance handling are the dominant factors:
+
+| Model | Imbalance handling | Suitability |
+|---|---|---|
+| **XGBoost** | `scale_pos_weight`, `sample_weight` | Current. Well-understood, fast to tune. |
+| **LightGBM** | `is_unbalance=True`, `class_weight` | Faster than XGBoost on large data; `dart` mode can help minority recall. |
+| **CatBoost** | `class_weights`, native loss for imbalance | Strong out-of-the-box on imbalanced tabular; handles categoricals without encoding. Best candidate to try next. |
+| **Random Forest** | `class_weight='balanced_subsample'` | Robust to overfitting on small positive sets; good ensemble diversity. |
+| **Logistic Regression** | `class_weight='balanced'` | Linear baseline; fast, interpretable, strong regularization. |
+| **SVM (RBF)** | `class_weight='balanced'` | Strong near-boundary discriminator but prohibitively slow at 300k+ rows without subsampling. |
+| **MLP (Neural Network)** | Focal loss, class-weighted cross-entropy | Can learn feature interactions M2's tree splits miss; requires careful regularization at 498 positives. Focal loss (γ=2–5) recommended over BCE at this imbalance ratio. |
+
+#### Imbalance handling strategies (orthogonal to model)
+
+| Strategy | How | When to try |
+|---|---|---|
+| **Class weights** | Built into all models above | Always — default starting point |
+| **Threshold tuning** | Sweep 0.05–0.95, maximize F1 on val | Already implemented in current pipeline |
+| **SMOTE** | Oversample minority on training fold only | After expanding to full 1.67M rows (need ≥500 positives per fold) |
+| **ADASYN** | Adaptive SMOTE, focuses on hard minority cases | Alternative to SMOTE; try if SMOTE doesn't help |
+| **Majority undersampling** | Random subsample of majority to e.g. 10:1 | Combine with SMOTE for balanced ensemble |
+| **BalancedBaggingClassifier** | sklearn wrapper; trains each bag on balanced subsample | Good ensemble baseline for any base classifier |
 
 ---
 
