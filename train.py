@@ -79,12 +79,15 @@ approach.M2_PARAMS = dict(
 # approach_a uses CLASSIFIER_PARAMS — early stopping with aucpr (minority-class aware)
 approach.CLASSIFIER_PARAMS = dict(
     architecture        = "catboost",
-    iterations          = 500,
+    iterations          = 1000,     # allow more iterations with early stopping
     depth               = 6,
     learning_rate       = 0.04,
-    rsm                 = 0.8,      # sweet spot: 0.7→0.731, 0.8→0.733, 0.9→0.367 (too sparse)
-    subsample           = 0.8,      # sweet spot: 0.75→0.373, 0.8→0.378, 0.85→0.367
+    rsm                 = 0.8,
+    subsample           = 0.8,
     bootstrap_type      = "Bernoulli",
+    eval_metric         = "AUC",    # validation metric for early stopping (od_wait)
+    od_type             = "Iter",   # stop when metric doesn't improve for od_wait iters
+    od_wait             = 50,       # patience = 50 (same as XGB early_stopping_rounds)
     random_seed         = 42,
     verbose             = 0,
 )
@@ -106,7 +109,7 @@ def build_sample_weights(y_cl_tr: np.ndarray) -> np.ndarray:
       Do NOT combine both or the imbalance correction is applied twice.
     - class 0 = oversized (minority), class 1 = fits Mercari (majority)
     """
-    return np.where(y_cl_tr == 0, 3.0, 1.0).astype("float32")  # try 3x (sqrt-style) for CatBoost
+    return np.where(y_cl_tr == 0, 2.0, 1.0).astype("float32")
 
 
 approach.build_sample_weights = build_sample_weights

@@ -711,3 +711,17 @@
 **Implementation**: Change build_sample_weights to return 3.0 for minority class. Keep subsample=0.8, rsm=0.8, depth=6, lr=0.04, iterations=500.
 
 **Pre-run expectation**: May improve — XGB and CatBoost have different gradient sensitivities.
+
+**Result**: 0.373826 — DISCARD. weight=3.0 worse (±0.041 variance, mean 0.374). weight=2.0 remains the optimal for CatBoost. XGB-specific weight collapse doesn't transfer but 2.0 is still better than 3.0.
+
+**Next Steps**: CatBoost early stopping. approach_a.run_cv() passes eval_set=[(X_val, y_val)] to fit(). CatBoost supports od_type="Iter" + od_wait=50 for early stopping on the eval_set. With iterations=1000 and AUC as eval_metric, CatBoost may stop at the optimal point rather than running all 500 fixed iterations. This is the equivalent of XGB's early_stopping_rounds=50 + aucpr.
+
+---
+
+## Experiment 52 — CatBoost early stopping od_type=Iter od_wait=50
+
+**Hypothesis**: XGB's breakthrough (+0.054) came from aucpr early stopping. CatBoost supports early stopping via od_type="Iter" + od_wait=50. eval_metric="AUC" (ROC-AUC, closest to AUCPR available in CatBoost) provides the stopping criterion. With 1000 iterations and early stopping, CatBoost may find a better convergence point than the fixed 500.
+
+**Implementation**: iterations=1000, eval_metric="AUC", od_type="Iter", od_wait=50. Restore weight=2.0.
+
+**Pre-run expectation**: High potential — if eval_set passes successfully to CatBoost, early stopping may significantly improve results like it did for XGB.

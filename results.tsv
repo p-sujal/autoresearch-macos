@@ -51,3 +51,4 @@ e8100ac	0.371338	discard	CatBoost depth=7 (symmetric trees still overfit at dept
 a88f7f4	0.367381	discard	CatBoost rsm=0.9 (too many features, rsm=0.8 is sweet spot)
 38c1202	0.377883	keep	CatBoost subsample=0.8 (CatBoost handles row sampling differently than XGB, +0.005)
 2aa9e2f	0.366812	discard	CatBoost subsample=0.85 (subsample=0.8 confirmed sweet spot, more rows overfits)
+b1b1d81	0.373826	discard	CatBoost weight=3.0 (XGB collapse doesn't transfer but 2.0 still better, higher variance)
