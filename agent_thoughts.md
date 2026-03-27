@@ -117,3 +117,17 @@
 
 **Pre-run expectation**: Small gain or neutral. If it hurts, revert to 0.7.
 
+**Result**: 0.304957 — DISCARD. colsample_bytree=0.6 loses too many features per tree (~14 features, may drop critical threshold proximity features). 0.7 is the sweet spot (~17 features). Do not go below 0.7.
+
+**Next Steps**: Column sampling direction exhausted. Try L1 regularization (reg_alpha=0.1) on winning config. Or try LightGBM with equivalent settings. Or try sqrt sample weighting.
+
+---
+
+## Experiment 9 — L1 regularization reg_alpha=0.1
+
+**Hypothesis**: Adding reg_alpha (L1) encourages sparse feature weights, which may help focus splits on the most predictive features (threshold proximity features) and away from noise. Combined with the current best config this should add another regularization dimension.
+
+**Implementation**: Add reg_alpha=0.1 to winning CLASSIFIER_PARAMS (subsample=0.7, colsample=0.7, min_child_weight=3, depth=6, aucpr, patience=50).
+
+**Pre-run expectation**: Small improvement or neutral over 0.335860.
+
