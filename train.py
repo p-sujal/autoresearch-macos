@@ -79,7 +79,7 @@ approach.M2_PARAMS = dict(
 # approach_a uses CLASSIFIER_PARAMS — early stopping with aucpr (minority-class aware)
 approach.CLASSIFIER_PARAMS = dict(
     architecture          = "xgb",
-    n_estimators          = 1500,
+    n_estimators          = 2000,
     early_stopping_rounds = 50,
     max_depth             = 6,
     learning_rate         = 0.04,

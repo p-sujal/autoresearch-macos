@@ -363,3 +363,17 @@
 
 **Pre-run expectation**: Marginal improvement if 1500 was the ceiling constraint.
 
+**Result**: 0.362720 — DISCARD (identical). Early stopping converges to same point regardless of 1500 vs 2000 ceiling. n_estimators=1500 is sufficient.
+
+**Next Steps**: Try subsample=0.6 (from 0.7). We know subsample 0.7 > 0.8; let's check if 0.6 continues the trend.
+
+---
+
+## Experiment 27 — subsample=0.6
+
+**Hypothesis**: subsample=0.7 beat 0.8. Try 0.6 to check the trend direction.
+
+**Implementation**: Change subsample=0.7→0.6. Restore n_estimators=1500.
+
+**Pre-run expectation**: Unknown — colsample 0.6 was worse but subsample may behave differently.
+
