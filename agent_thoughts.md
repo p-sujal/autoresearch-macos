@@ -393,3 +393,19 @@ Variance is low (±0.0051), which is good — the signal is stable across folds.
 - subsample=0.6 is adding healthy stochasticity. The reduced correlation between trees is helping generalization.
 
 **Next Steps**: Try subsample=0.5 — push stochasticity further. Also try colsample_bytree=0.6 (currently 0.7) in the same run, or as a separate experiment.
+
+---
+
+## Experiment 23 — subsample=0.5 + colsample_bytree=0.6
+
+**Hypothesis**: subsample=0.6 helped (+0.000427). Reducing further to 0.5 adds even more stochasticity. At the same time, reducing colsample_bytree from 0.7 to 0.6 reduces feature correlation between trees. Both changes push in the same direction — more diverse weak learners. The risk is underfitting if stochasticity is too high.
+
+**Implementation**:
+- M2: subsample=0.5, colsample_bytree=0.6 (both reduced)
+
+**Result**: val_metric=0.568178 (-0.001640 vs current best). **DISCARD**
+- Folds: [0.5740, 0.5650, 0.5719, 0.5587, 0.5712] — fold 4 dropped back to 0.5587, variance increased to ±0.0056.
+- Too much stochasticity. subsample=0.5 + colsample=0.6 is underfitting — the trees don't see enough data/features. The sweet spot is subsample=0.6/colsample=0.7.
+- Reverting.
+
+**Next Steps**: The subsample dimension is converged at 0.6. Try adding carrier correction features (Exp 2 discarded on old M2 config — with better-tuned M2 they might now contribute). Or try a higher min_child_weight (currently 5) — maybe 8 or 10 further prevents minority-class overfitting.
