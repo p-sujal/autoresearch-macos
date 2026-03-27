@@ -225,3 +225,19 @@
 
 **Pre-run expectation**: Marginal improvement or diminishing returns — if 1.5 < 2.0, the weighting direction is exhausted at 2.0.
 
+**Result**: 0.305806 ±0.154 — DISCARD. 1.5x causes instability (huge CV std). Below 2.0x, the minority upweighting is too weak for the threshold sweep to find a consistent operating point. Weighting direction confirmed exhausted at weight=2.0.
+
+**Weighting summary**: 1.5x: collapsed, 2.0x: 0.353 (best), sqrt≈3x: 0.352, 4x: 0.332, 9x: 0.336.
+
+**Next Steps**: Try patience=100 (from 50). More rounds may allow aucpr to escape local optima near convergence. Or try lr=0.03 with more headroom.
+
+---
+
+## Experiment 17 — early_stopping_rounds=100
+
+**Hypothesis**: With patience=50 the model might stop prematurely when aucpr temporarily plateaus. Doubling patience to 100 gives the model more time to escape local optima in the aucpr landscape. Keep all other winning params.
+
+**Implementation**: Change early_stopping_rounds from 50 → 100 in CLASSIFIER_PARAMS. Restore weight=2.0.
+
+**Pre-run expectation**: Small improvement or neutral over 0.352772.
+
