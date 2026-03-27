@@ -255,3 +255,15 @@
 
 **Pre-run expectation**: Small gain or neutral.
 
+**Result**: 0.358704 — KEEP (+0.006). min_child_weight=5 continues to improve. The minority class benefit from larger leaves comes from avoiding overfit to small minority clusters. best_val_metric = 0.358704. Try min_child_weight=7 to see if trend continues.
+
+---
+
+## Experiment 19 — min_child_weight=7
+
+**Hypothesis**: 3→5 improved. Try 7. The minority samples with weight=2.0 means a min_child_weight=7 requires ~3.5 actual minority samples per leaf. This might still be tight enough to capture real signal while avoiding noise.
+
+**Implementation**: Change min_child_weight from 5 → 7.
+
+**Pre-run expectation**: Another small gain if trend continues. If worse, 5 is the sweet spot.
+
