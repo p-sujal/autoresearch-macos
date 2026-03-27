@@ -61,3 +61,17 @@
 
 **Pre-run expectation**: Should improve over 0.255442 by stopping at a better tree count with a minority-class aware stopping criterion.
 
+**Result**: 0.309809 — KEEP (+0.054 over baseline). Strong improvement. aucpr eval metric + early stopping let XGBoost find the right stopping point for the minority class. The default 200 trees was underfitting with logloss as the stopping criterion. best_val_metric = 0.309809.
+
+**Next Steps**: Build on this. Try reducing learning rate + more headroom (n_estimators=2000, lr=0.02) to give early stopping more granularity. Or try shallower trees (depth=4) which tend to generalize better on imbalanced problems. Or try sqrt sample weighting (hypothesis 9A) which is softer than the default 9x.
+
+---
+
+## Experiment 5 — Shallower trees + lower learning rate
+
+**Hypothesis**: depth=6 + lr=0.05 may still overfit to the majority class pattern even with early stopping. Shallower trees (depth=4) with lower lr=0.02 and more headroom (n_estimators=2000) should produce a more regularized model that generalizes better on minority class. Early stopping will find the optimal point.
+
+**Implementation**: CLASSIFIER_PARAMS with max_depth=4, learning_rate=0.02, n_estimators=2000, early_stopping_rounds=30, eval_metric="aucpr". Keep default inverse-frequency sample weights.
+
+**Pre-run expectation**: Should be close to or slightly above 0.309809. Shallower trees are a common win for imbalanced tabular problems.
+

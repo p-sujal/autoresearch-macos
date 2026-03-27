@@ -76,6 +76,22 @@ approach.M2_PARAMS = dict(
     device          = "cpu",
 )
 
+# approach_a uses CLASSIFIER_PARAMS — early stopping with aucpr (minority-class aware)
+approach.CLASSIFIER_PARAMS = dict(
+    architecture          = "xgb",
+    n_estimators          = 1000,
+    early_stopping_rounds = 30,
+    max_depth             = 6,
+    learning_rate         = 0.05,
+    subsample             = 0.8,
+    colsample_bytree      = 0.8,
+    eval_metric           = "aucpr",
+    random_state          = 42,
+    n_jobs                = -1,
+    verbosity             = 0,
+    device                = "cpu",
+)
+
 
 def build_sample_weights(y_cl_tr: np.ndarray) -> np.ndarray:
     """
