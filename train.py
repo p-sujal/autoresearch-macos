@@ -111,7 +111,7 @@ def build_sample_weights(y_cl_tr: np.ndarray) -> np.ndarray:
     - class 0 = oversized (minority), class 1 = fits Mercari (majority)
     """
     n_minority, n_majority = np.bincount(y_cl_tr)
-    return np.where(y_cl_tr == 0, n_majority / n_minority, 1.0).astype("float32")
+    return np.where(y_cl_tr == 0, np.sqrt(n_majority / n_minority), 1.0).astype("float32")
 
 
 approach.build_sample_weights = build_sample_weights

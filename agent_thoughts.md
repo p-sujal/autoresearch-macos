@@ -159,3 +159,17 @@
 
 **Pre-run expectation**: May improve over 0.335860 if the current config is over-upweighting minority.
 
+**Result**: 0.352095 — KEEP (+0.016). Sqrt weighting (~3x) is significantly better than 9x. With aucpr stopping the model already prefers minority — the sample weights just need to nudge, not shove. best_val_metric = 0.352095.
+
+**Next Steps**: Continue exploring the weighting dimension. Try max_depth=7 (one level deeper) — depth=4 was too shallow, depth=6 won, maybe depth=7 captures one more level of threshold interaction. Or try weight=2.0 (fixed, softer than sqrt≈3x) to probe the lower weighting regime.
+
+---
+
+## Experiment 12 — max_depth=7 on winning config
+
+**Hypothesis**: depth=6 captured the win; depth=4 lost. The data has multi-way threshold interactions (SOYO thresholds, carrier type, weight class combos). depth=7 adds one more level of interaction — may help with near-threshold edge cases without overfitting since min_child_weight=3 protects against too-small leaves.
+
+**Implementation**: Change max_depth from 6 → 7. Keep all other winning params (sqrt weights, subsample=0.7, colsample=0.7, min_child=3, aucpr, patience=50).
+
+**Pre-run expectation**: Small gain or neutral. Depth=6 to depth=7 is a moderate step.
+
