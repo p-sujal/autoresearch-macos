@@ -487,3 +487,17 @@
 
 **Pre-run expectation**: Small gain or neutral. Previous gamma=0.1 failed (but was combined with scale_pos_weight=9).
 
+**Result**: 0.359097 — DISCARD. gamma=0.05 hurts — it filters out too many splits that were genuinely contributing. 3 consecutive discards.
+
+**Next Steps**: Try depth=5 (between failed depth=4 and winning depth=6). With the tuned config (lr=0.04, min_child=4, subsample=0.75, weight=2.0), the optimal depth may have shifted.
+
+---
+
+## Experiment 36 — max_depth=5
+
+**Hypothesis**: depth=4 failed (too shallow), depth=6 won. With the improved config, maybe depth=5 captures the right level of complexity.
+
+**Implementation**: Change max_depth=6→5. Remove gamma. Keep all other winning params.
+
+**Pre-run expectation**: Likely worse but worth checking. 4 consecutive discards if this fails.
+

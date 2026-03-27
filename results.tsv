@@ -35,3 +35,4 @@ ce2da73	0.210542	discard	weight=2.5 (collapsed with lr=0.04 config, weight=2.0 i
 55bbadd	0.367800	keep	subsample=0.75 (sweet spot shifted from 0.7, +0.004)
 02b5046	0.214590	discard	subsample=0.8 (collapsed, 0.75 confirmed as peak)
 495c935	0.333719	discard	colsample_bytree=0.65 (much worse, 0.7 is the floor)
+220dc29	0.359097	discard	gamma=0.05 (filters too many splits, hurts performance)
