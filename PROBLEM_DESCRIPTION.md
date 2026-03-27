@@ -4,15 +4,22 @@
 
 This is a toy example of the **autoresearch** concept applied to a tabular ML problem instead of LLM training. The idea: give an AI agent a real training loop and let it experiment autonomously. It edits code, trains for a few minutes, checks if the metric improved, keeps or discards, and repeats.
 
-The three files that matter:
+Key files:
 
 | File | Role | Editable? |
 |---|---|---|
 | `prepare.py` | One-time data prep, feature engineering, locked fold generation | No — fixed |
-| `train.py` | XGBoost pipeline the agent iterates on | Yes — agent edits this |
+| `train.py` | Experiment sandbox — the agent iterates on this | Yes — agent edits experiment block only |
 | `eval.py` | Immutable judge — runs `train.py` as subprocess, parses `val_metric:` | No — fixed |
+| `approach_control.py` | Deterministic rule check on seller dims — absolute baseline | No — fixed reference |
+| `approach_a.py` | Seller dims → direct classifier (no M1) | No — human selects, agent tunes via train.py |
+| `approach_b.py` | M1 regression → deterministic SOYO threshold check | No — human selects, agent tunes via train.py |
+| `approach_c.py` | M1 regression → M2 learned classifier | No — human selects, agent tunes via train.py |
+| `model_xgb/lgbm/rf/lr/catboost/svm/mlp.py` | Library-appropriate param templates | No — reference only |
+| `resample_strategies.py` | `undersample_majority`, `smote_oversample` helpers | No — import in experiment block |
+| `_catboost_compat.py` | Internal Pool wrappers for CatBoost API compatibility | No — internal |
 
-The agent's instructions live in `program.md`. Point your agent there and let it go.
+The agent's instructions live in `program.md`. Human selects the approach module (`from approach_c import approach`) and optionally the model template (`from model_xgb import configure`), then points the agent at `program.md`.
 
 ---
 
@@ -293,15 +300,31 @@ Sellers frequently misreport package dimensions. The central challenge is that t
 
 ---
 
-### Approach A — Seller Dims Direct (baseline)
+### Approach Control — Deterministic Seller-Dim Rule Check (absolute baseline)
 
-Apply SOYO threshold rules directly to seller-reported dimensions, with no correction step.
+Apply SOYO threshold rules directly to seller-reported dimensions. No ML model of any kind.
 
-**How it works**: Check whether `seller_input_volume > 12,376`, `seller_max_dim > 45`, or `label_weight_lb × 16 > 1,600`. Packages that clear the threshold at listing time are flagged immediately; packages that don't are assumed safe.
+**How it works**: Check whether `seller_volume > 12,376`, `seller_max_dim > 45`, or `label_weight_lb × 16 > 1,600`. Packages that exceed any threshold at listing time are flagged SOYO; all others are assumed safe.
 
-**Strength**: Zero model complexity — fully deterministic and explainable.
+**Strength**: Zero model complexity — fully deterministic and explainable. Establishes the performance floor any learned model must beat.
 
-**Weakness**: Sellers systematically under-report dimensions (they measure loosely or round down). A package that barely fits seller-reported dims may still trigger SOYO once the carrier scans it. This approach will miss the majority of forced-SOYO cases.
+**Weakness**: Sellers systematically under-report dimensions. A package that barely fits seller-reported dims may still trigger SOYO once the carrier scans it. This approach will miss the majority of forced-SOYO cases.
+
+**File**: `approach_control.py`. Human sets `from approach_control import approach` in `train.py` to use it. The agent does not tune this approach — it has no learnable parameters.
+
+---
+
+### Approach A — Seller Dims → Direct Classifier
+
+Train a classifier directly on seller-reported dims and listing-time features, with no M1 dimension correction.
+
+**How it works**: `X_base` (all listing-time features including threshold proximity and DIM-weight signals) → classifier → threshold sweep → SOYO probability.
+
+**Strength**: Single model. Threshold proximity features (negative margin = already exceeds at listing) give the classifier a strong direct signal. Avoids M1 regression error as an input artifact.
+
+**Weakness**: Classifier must implicitly learn the under-reporting correction without an explicit M1 correction step. Near-threshold packages where sellers under-report are the hard cases.
+
+**File**: `approach_a.py`. Agent tunes `CLASSIFIER_PARAMS`, `build_sample_weights()`, and `resample_training()`.
 
 ---
 
@@ -335,15 +358,17 @@ Same M1 correction step as Approach B, but replace the deterministic threshold c
 
 ### Approach comparison
 
-| | A: Direct | B: M1 + Rules | C: M1 + M2 (current) |
-|---|---|---|---|
-| Models | 0 | 1 (M1) | 2 (M1 + M2) |
-| Decision boundary | Hard threshold on seller dims | Hard threshold on corrected dims | Learned soft boundary |
-| Handles seller under-reporting | No | Yes | Yes |
-| Handles near-threshold uncertainty | No | No | Yes |
-| Explainability | High | High | Medium |
+| | Control: Rules | A: Direct classifier | B: M1 + Rules | C: M1 + M2 (current) |
+|---|---|---|---|---|
+| File | `approach_control.py` | `approach_a.py` | `approach_b.py` | `approach_c.py` |
+| Models | 0 | 1 (classifier) | 1 (M1) | 2 (M1 + M2) |
+| Decision boundary | Hard threshold on seller dims | Learned boundary on seller dims | Hard threshold on M1-corrected dims | Learned soft boundary on M1-corrected dims |
+| Handles seller under-reporting | No | Partially (via threshold proximity features) | Yes | Yes |
+| Handles near-threshold uncertainty | No | Partially | No | Yes |
+| Explainability | High | Medium | High | Medium |
+| Agent levers | None | CLASSIFIER_PARAMS, build_sample_weights, resample_training | M1_PARAMS, M1_TARGET, SOYO_THRESHOLDS | M1_PARAMS, M2_PARAMS, M1_TARGET, build_sample_weights, extra_features, resample_training |
 
-The current implementation uses Approach C. Approach A serves as a rule-based baseline to establish a floor. Approach B is a useful intermediate to isolate how much gain comes from M1 correction alone vs. M2's learned boundary.
+The current implementation uses Approach C. `approach_control` establishes the absolute performance floor. Approach A tests how much a learned classifier gains over pure rules on seller dims. Approach B isolates the gain from M1 correction alone.
 
 ---
 
@@ -351,40 +376,44 @@ The current implementation uses Approach C. Approach A serves as a rule-based ba
 
 #### M1 — Dimension correction (regression)
 
-| Model | Notes |
-|---|---|
-| **XGBoost Regressor** | Current. Strong baseline for tabular regression. |
-| **LightGBM Regressor** | Faster on large datasets; good first swap to try when scaling to 1.67M rows. |
-| **CatBoost Regressor** | Native categorical support for `carrier`, `service_class`, `shipping_class_name` without ordinal encoding. |
-| **Random Forest Regressor** | Produces prediction intervals useful for quantifying M1 uncertainty near thresholds. |
-| **Ridge Regression** | Linear baseline — tests whether the correction is linear in seller dims. |
+Switch via `"architecture"` key in `M1_PARAMS`. See `program.md` for param templates.
 
-> **Alternative target**: Instead of predicting absolute scan dims, predict the **correction delta** (`scan_dim − seller_dim`). Deltas are smaller in scale and may be easier to regress accurately. Worth comparing directly.
+| Model | `architecture` | Notes |
+|---|---|---|
+| **XGBoost Regressor** | `"xgb"` | Current default. Strong baseline for tabular regression. |
+| **LightGBM Regressor** | `"lgbm"` | Faster on large datasets; good first swap when scaling to 1.67M rows. |
+| **CatBoost Regressor** | `"catboost"` | Native categorical support — no ordinal encoding overhead. |
+| **Random Forest Regressor** | `"rf"` | Produces implicit prediction intervals useful near thresholds. |
+| **Ridge Regression** | `"lr"` | Linear baseline — tests whether the correction is linear in seller dims. |
+| **LinearSVR** | `"svm"` | Linear SVM regressor. O(n·p) — fast at 300k rows. |
+| **MLP Regressor** | `"mlp"` | Non-linear, feature-scaling sensitive. Use `resample_training()` for scaling. |
+
+> **Alternative M1 target** (`M1_TARGET = "delta"`): predict `scan_dim − seller_dim` instead of absolute scan dims. Deltas have smaller scale and may be easier to regress accurately when seller dims are already close to scan dims.
 
 #### M2 / Final classifier (Approaches A and C)
 
-Given the extreme 601:1 imbalance, model choice and imbalance handling are the dominant factors:
+Switch via `"architecture"` key in `M2_PARAMS` (or `CLASSIFIER_PARAMS` for Approach A). Given the extreme 601:1 imbalance, model choice and imbalance handling are the dominant factors.
 
-| Model | Imbalance handling | Suitability |
-|---|---|---|
-| **XGBoost** | `scale_pos_weight`, `sample_weight` | Current. Well-understood, fast to tune. |
-| **LightGBM** | `is_unbalance=True`, `class_weight` | Faster than XGBoost on large data; `dart` mode can help minority recall. |
-| **CatBoost** | `class_weights`, native loss for imbalance | Strong out-of-the-box on imbalanced tabular; handles categoricals without encoding. Best candidate to try next. |
-| **Random Forest** | `class_weight='balanced_subsample'` | Robust to overfitting on small positive sets; good ensemble diversity. |
-| **Logistic Regression** | `class_weight='balanced'` | Linear baseline; fast, interpretable, strong regularization. |
-| **SVM (RBF)** | `class_weight='balanced'` | Strong near-boundary discriminator but prohibitively slow at 300k+ rows without subsampling. |
-| **MLP (Neural Network)** | Focal loss, class-weighted cross-entropy | Can learn feature interactions M2's tree splits miss; requires careful regularization at 498 positives. Focal loss (γ=2–5) recommended over BCE at this imbalance ratio. |
+| Model | `architecture` | Imbalance handling | Notes |
+|---|---|---|---|
+| **XGBoost** | `"xgb"` | `scale_pos_weight`, `sample_weight` | Current default. Well-understood, fast to tune. |
+| **LightGBM** | `"lgbm"` | `is_unbalance=True`, `class_weight` | Faster than XGBoost on large data; `dart` mode can help minority recall. |
+| **CatBoost** | `"catboost"` | `class_weights`, native imbalance loss | Strong out-of-the-box on imbalanced tabular; handles categoricals natively. Best candidate to try next. |
+| **Random Forest** | `"rf"` | `class_weight="balanced_subsample"` | Robust to overfitting on small positive sets. |
+| **Logistic Regression** | `"lr"` | `class_weight="balanced"` | Linear baseline; fast, interpretable, strong regularization. |
+| **LinearSVC** | `"svm"` | `class_weight="balanced"` | Linear SVM — fast O(n·p). No `sample_weight` support; use `resample_training()`. Add `calibration_cv` key for calibration folds (default 3). |
+| **MLP** | `"mlp"` | Resampling only | No `sample_weight` support; use `resample_training()`. Requires feature scaling. |
 
 #### Imbalance handling strategies (orthogonal to model)
 
-| Strategy | How | When to try |
+| Strategy | How | Supported? |
 |---|---|---|
-| **Class weights** | Built into all models above | Always — default starting point |
-| **Threshold tuning** | Sweep 0.05–0.95, maximize F1 on val | Already implemented in current pipeline |
-| **SMOTE** | Oversample minority on training fold only | After expanding to full 1.67M rows (need ≥500 positives per fold) |
-| **ADASYN** | Adaptive SMOTE, focuses on hard minority cases | Alternative to SMOTE; try if SMOTE doesn't help |
-| **Majority undersampling** | Random subsample of majority to e.g. 10:1 | Combine with SMOTE for balanced ensemble |
-| **BalancedBaggingClassifier** | sklearn wrapper; trains each bag on balanced subsample | Good ensemble baseline for any base classifier |
+| **Class weights** | Model-native flag or `build_sample_weights()` | Yes — always available |
+| **Threshold tuning** | Sweep 0.05–0.95 on val, apply best to test | Yes — built into all approach CV loops |
+| **Majority undersampling** | `from resample_strategies import undersample_majority` | Yes — pure numpy, no extra deps |
+| **SMOTE** | `from resample_strategies import smote_oversample` | Yes — requires `imbalanced-learn` (in `.venv`) |
+| **ADASYN** | Adaptive SMOTE, focuses on hard minority cases | **Not supported** — needs ≥500 minority per fold; local data has ~320. Use with full 1.67M dataset. |
+| **BalancedBaggingClassifier** | sklearn ensemble wrapper | **Not supported** — changes model type. Use `imblearn` directly if needed. |
 
 ---
 
@@ -403,18 +432,27 @@ Given the extreme 601:1 imbalance, model choice and imbalance handling are the d
 
 #### Model 2 — SOYO Classifier
 
-**Input** — `X_base` (23 columns, all pre-computed in `prepare.py`) plus M1-predicted scan dims appended per fold in `extra_features()`:
+**Input** — `X_base` (23 columns, all pre-computed in `prepare.py`) plus M1-predicted features appended per fold by `extra_features()` in `train.py`:
 
 | Group | Columns | Notes |
 |---|---|---|
 | Seller-reported dims | `seller_input_length/width/height` | Raw listing-time inputs |
 | Seller-derived volumetric | `seller_volume`, `seller_girth`, `seller_max_dim` | |
-| DIM weight | `seller_dim_wt`, `seller_dim_wt_ratio` | Carrier billing signal; dim_wt_ratio was +55% of mar27 gains |
+| DIM weight | `seller_dim_wt`, `seller_dim_wt_ratio` | Carrier billing signal; `dim_wt_ratio` was +55% of mar27 gains |
 | Threshold proximity | `margin_to_max_dim`, `margin_to_volume`, `margin_to_weight_oz` | Signed distance from each SOYO rule; negative = already exceeds at listing |
 | Hard SOYO flags | `seller_exceeds_max_dim`, `seller_exceeds_volume` | Binary; true = deterministic SOYO regardless of M1 |
 | Label dims | `label_length/width/height`, `label_volume`, `label_girth`, `has_label_dims` | 0-filled when absent; `has_label_dims` is the explicit indicator |
 | Weight + metadata | `label_weight_lb`, `shipping_class_name`, `service_class`, `carrier` | |
-| M1 predictions | `pred_l`, `pred_w`, `pred_h`, `pred_volume`, `pred_girth` | Added in `extra_features()` inside `train.py` |
+| M1 predictions (default) | `pred_l`, `pred_w`, `pred_h`, `pred_volume`, `pred_girth`, `pred_max_dim`, `pred_dim_wt`, `correction_max_dim`, `correction_vol_ratio` | 9 columns added in `extra_features()`. Agent may extend or replace this set. |
+
+The 9 default M1-derived columns:
+- `pred_l/w/h` — M1-predicted scan dims
+- `pred_volume` — `pred_l × pred_w × pred_h`
+- `pred_girth` — `pred_l + pred_w + pred_h`
+- `pred_max_dim` — `max(pred_l, pred_w, pred_h)` — most important for SOYO (77% of triggers)
+- `pred_dim_wt` — `pred_volume / 139` — carrier DIM-weight proxy from corrected dims
+- `correction_max_dim` — `pred_max_dim − seller_max_dim` — how much M1 corrected the dominant dim
+- `correction_vol_ratio` — `pred_volume / seller_volume` — relative volumetric correction factor
 
 **Optional columns** (appended to X_base automatically when present in downloaded data):
 
@@ -427,7 +465,7 @@ Given the extreme 601:1 imbalance, model choice and imbalance handling are the d
 
 **Output**: Binary SOYO prediction + probability score
 
-**Model**: XGBoost classifier; class weighting via `build_sample_weights()` (editable by agent)
+**Model**: Configurable via `M2_PARAMS["architecture"]`; class weighting via `build_sample_weights()` (editable by agent)
 
 ---
 
@@ -497,12 +535,17 @@ val_metric: 0.543880
 
 ## What the Agent Can Change
 
-Only the `BEGIN EXPERIMENT … END EXPERIMENT` block in `train.py`:
+Only the `BEGIN EXPERIMENT … END EXPERIMENT` block in `train.py`. Full list of levers (see `program.md` for param templates and detailed notes):
 
-- `M1_PARAMS` — XGBoost hyperparameters for the dimension correction regressor
-- `M2_PARAMS` — XGBoost hyperparameters for the eligibility classifier
-- `build_sample_weights()` — per-sample class weighting strategy for M2 training (default: inverse-frequency upweighting of the SOYO class)
-- `extra_features()` — adds engineered features to M2's input beyond the base set
+| Lever | Type | Effect |
+|---|---|---|
+| `M1_PARAMS` | dict | Hyperparameters for M1 regressor. Must include `"architecture"` key. |
+| `M2_PARAMS` | dict | Hyperparameters for M2 classifier. Must include `"architecture"` key. |
+| `"architecture"` key | string (inside M1/M2_PARAMS) | Switches model library: `"xgb"`, `"lgbm"`, `"rf"`, `"lr"`, `"svm"`, `"mlp"`, `"catboost"`. See `model_*.py` for library-appropriate param templates. When switching, replace ALL other keys — XGBoost-specific keys error in sklearn/LightGBM. |
+| `M1_TARGET` | string | `"absolute"` (default): M1 predicts scan dims directly. `"delta"`: M1 predicts `(scan_dim − seller_dim)`; seller dims are added back post-prediction. Try delta when seller dims are already close to scan dims. |
+| `build_sample_weights(y_cl_tr)` | function | Per-sample weights for M2 fit. Return `float32` array or `None` for uniform. Do NOT combine with model-native flags (`scale_pos_weight`, `is_unbalance`, `class_weight`) — imbalance correction would be applied twice. Not supported by `"svm"` and `"mlp"` architectures — use `resample_training()` instead. |
+| `extra_features(X_base, pred_dims, base_names)` | function | Engineers additional M2 features from M1 predictions + listing-time features. Always use `idx = {name: i for i, name in enumerate(base_names)}` for column lookups. Return `np.hstack([X_base, new_cols])` with `new_cols` cast to `float32`. |
+| `resample_training(X_tr, y_cl_tr)` | function | Resamples training data before M2 fit. Default: no-op. Use `undersample_majority` or `smote_oversample` from `resample_strategies.py`. Applied after `extra_features()`, before `build_sample_weights()`. If resampling balances classes, return `None` from `build_sample_weights()` to avoid double-counting. |
 
 The folds, feature matrices, and target definitions are all frozen in `prepared_data.pkl` — the agent cannot change what it trains on, only how it trains.
 

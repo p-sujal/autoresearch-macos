@@ -1,6 +1,6 @@
-# autoresearch — Mercari Shipping Eligibility (XGBoost / M2)
+# autoresearch — Mercari Shipping Eligibility (Multi-Architecture Tabular ML)
 
-Karpathy-style autonomous research loop for maximizing the F1-Score of the **Oversized** shipping class on a MacBook Air M2. All training runs on XGBoost CPU via the local venv. No PyTorch or CUDA required.
+Karpathy-style autonomous research loop for maximizing the F1-Score of the **Oversized** shipping class on a MacBook Air M2. Training runs via the local venv (XGBoost, LightGBM, CatBoost, sklearn). No PyTorch or CUDA required.
 
 ## Setup
 
@@ -13,12 +13,24 @@ To set up a new experiment, work with the user to:
    - `train.py` — the only file you modify. M1/M2 hyperparameters, `extra_features()`, CV loop.
    - `eval.py` — immutable judge. Runs `train.py` as subprocess, parses `val_metric:`. Do not modify.
 4. **Verify data exists**: Check that `prepared_data.pkl` is present. If not, tell the human to run `.venv/bin/python prepare.py`.
-5. **Initialize results.tsv**: Create `results.tsv` with the header row shown below, then run `.venv/bin/python train.py > run.log 2>&1` once to establish YOUR baseline on this hardware. Do NOT use numbers from previous sessions.
-6. **Confirm and go**: Confirm setup looks good, then begin the experiment loop immediately.
+5. **Initialize results.tsv**: Create `results.tsv` with the header row shown below.
+6. **Run the control baseline**:
+   a. Read the current import line in `train.py` (line 28). It must be `from approach_control import approach`.
+   b. If it is **not** `approach_control`, stop and ask the human to change line 28 to `from approach_control import approach`, then wait for confirmation before proceeding. Do not change the file yourself — approach selection is a human decision.
+   c. Once confirmed, run: `.venv/bin/python train.py > run.log 2>&1`
+   d. Read the result: `grep "^val_metric:" run.log`
+   e. Log this result in `results.tsv` with status `keep` and description `control baseline (deterministic SOYO rule)`. This is the absolute floor — every ML approach must beat it to be worth deploying.
+7. **Switch to the ML approach**:
+   a. Ask the human: *"Which approach should I use for the experiment? Options: `approach_a`, `approach_b`, `approach_c`."* Wait for their answer.
+   b. Ask the human to update line 28 of `train.py` to `from <approach> import approach` (e.g. `from approach_c import approach`). Wait for confirmation.
+   c. Optionally ask if they also want to change the model architecture (line 33: `from model_xgb import configure`). If no preference, proceed with the current setting.
+   d. Run the ML baseline: `.venv/bin/python train.py > run.log 2>&1`
+   e. Read the result and log it in `results.tsv` with status `keep` and description `<approach> baseline`.
+8. **Confirm and go**: Confirm setup looks good, then begin the experiment loop immediately.
 
 ## Experimentation
 
-Each experiment runs on Apple Silicon M2 CPU via XGBoost. The training script completes one full **Stratified 5-Fold CV** — target runtime is **< 10 minutes** per run.
+Each experiment runs on Apple Silicon M2 CPU via the local venv. The training script completes one full **Stratified 5-Fold CV** — target runtime is **< 10 minutes** per run.
 
 **Keep threshold (SIGMA)**:
 
@@ -29,7 +41,141 @@ SIGMA = 0.0001
 An experiment is **kept** if `new_val_metric >= best_val_metric + SIGMA`. This enforces a minimum meaningful improvement — gains smaller than SIGMA are treated as noise and discarded. The 5-fold CV std is typically ±0.004–0.005, so SIGMA should be well below that (to not throw away real gains) but above pure floating-point noise. Adjust this value here if you want to be stricter (higher) or more permissive (lower).
 
 **What you CAN do:**
-- Modify `train.py` — it is the only file you edit. Everything inside the `BEGIN EXPERIMENT … END EXPERIMENT` block is fair game: `M1_PARAMS`, `M2_PARAMS`, and the `extra_features()` function body.
+
+Modify `train.py` — it is the only file you edit. Everything inside the `BEGIN EXPERIMENT … END EXPERIMENT` block is fair game. Full list of levers:
+
+---
+
+#### Lever 1 — `M1_PARAMS` (dict)
+Hyperparameters for Model 1, the dimension-correction regressor. Must always contain an `"architecture"` key. M1 is trained once per fold to predict scan dimensions from seller-reported dims.
+
+```python
+approach.M1_PARAMS = dict(
+    architecture    = "xgb",   # required — see architecture list below
+    n_estimators    = 200,
+    max_depth       = 6,
+    learning_rate   = 0.05,
+    subsample       = 0.8,
+    colsample_bytree= 0.8,
+    random_state    = 42,
+    n_jobs          = -1,
+    verbosity       = 0,
+    device          = "cpu",
+)
+```
+
+#### Lever 2 — `M2_PARAMS` (dict)
+Hyperparameters for Model 2, the eligibility classifier. Must always contain an `"architecture"` key. M2 is trained on `X_base` augmented with M1 predictions.
+
+```python
+approach.M2_PARAMS = dict(
+    architecture    = "xgb",   # required — see architecture list below
+    n_estimators    = 200,
+    max_depth       = 6,
+    learning_rate   = 0.05,
+    subsample       = 0.8,
+    colsample_bytree= 0.8,
+    eval_metric     = "logloss",
+    random_state    = 42,
+    n_jobs          = -1,
+    verbosity       = 0,
+    device          = "cpu",
+)
+```
+
+#### Lever 3 — `"architecture"` key (string, inside M1_PARAMS / M2_PARAMS)
+Switch the underlying model library by changing the `"architecture"` value. When switching, **replace all other keys** with params valid for the new library — XGBoost-specific keys (`device`, `verbosity`, `eval_metric`) will error in sklearn or LightGBM models.
+
+| Value | Library | M1 class | M2 class | Notes |
+|---|---|---|---|---|
+| `"xgb"` | XGBoost | XGBRegressor | XGBClassifier | Default. Supports `eval_set`, `early_stopping_rounds`, `scale_pos_weight`. |
+| `"lgbm"` | LightGBM | LGBMRegressor | LGBMClassifier | Use `is_unbalance=True` or `class_weight` for imbalance. Supports `eval_set`. |
+| `"rf"` | sklearn | RandomForestRegressor | RandomForestClassifier | No `eval_set`. Use `class_weight="balanced_subsample"` for imbalance. Slower per tree. |
+| `"lr"` | sklearn | Ridge | LogisticRegression | Linear baseline. No `eval_set`. Use `class_weight="balanced"`. |
+| `"svm"` | sklearn | LinearSVR | LinearSVC + CalibratedClassifierCV | Linear SVM — O(n·p) fast. No `sample_weight` support in M2; use `resample_training()` instead. Add `calibration_cv` key to M2_PARAMS to control calibration folds (default 3). |
+| `"mlp"` | sklearn | MLPRegressor | MLPClassifier | No `eval_set`, no `sample_weight`. Use `resample_training()` for imbalance. Feature scaling recommended. |
+| `"catboost"` | CatBoost | CatBoostRegressorCompat | CatBoostClassifierCompat | Native categorical support (no ordinal encoding needed). Pool API wrapped internally. |
+
+See `model_*.py` for library-appropriate param templates: `model_xgb.py`, `model_lgbm.py`, `model_rf.py`, `model_lr.py`, `model_catboost.py`, `model_svm.py`, `model_mlp.py`.
+
+#### Lever 4 — `M1_TARGET` (string)
+Controls what M1 is trained to predict.
+
+```python
+approach.M1_TARGET = "absolute"   # M1 predicts scan_length/width/height directly
+approach.M1_TARGET = "delta"      # M1 predicts (scan_dim − seller_dim); seller dims added back
+```
+
+- `"absolute"` (default): straightforward regression on scan dims.
+- `"delta"`: predicts the *correction* the carrier adds. Deltas have smaller scale and may be easier to regress when seller dims are already close to scan dims. Try this when M1 residuals are large.
+
+Seller dims (used to recover absolute dims in delta mode) are at `X_m1[:, 0:3]` — they are numeric and not touched by OrdinalEncoder.
+
+#### Lever 5 — `build_sample_weights(y_cl_tr)` (function)
+Returns a `float32` array of per-sample weights for M2 training, or `None` for uniform weights.
+
+```python
+def build_sample_weights(y_cl_tr):
+    # Default: upweight oversized (class 0) by inverse class frequency
+    n_minority, n_majority = np.bincount(y_cl_tr)
+    return np.where(y_cl_tr == 0, n_majority / n_minority, 1.0).astype("float32")
+approach.build_sample_weights = build_sample_weights
+```
+
+**Important**: Do NOT combine explicit sample weights with model-native imbalance flags (`scale_pos_weight` for XGBoost, `is_unbalance` for LightGBM, `class_weight` for sklearn). Either use `build_sample_weights()` OR the model flag — not both. If using both, imbalance correction is applied twice and recall collapses.
+
+`"svm"` and `"mlp"` architectures ignore `sample_weight` in `fit()`. Use `resample_training()` instead for those.
+
+#### Lever 6 — `extra_features(X_base, pred_dims, base_names)` (function)
+Engineers additional features for M2 from M1 predictions + base features. Called once per fold, after M1 predicts on val/test.
+
+```python
+def extra_features(X_base, pred_dims, base_names):
+    idx = {name: i for i, name in enumerate(base_names)}   # always use idx[] — never hardcode positions
+    pred_l, pred_w, pred_h = pred_dims[:, 0], pred_dims[:, 1], pred_dims[:, 2]
+    # ... engineer features ...
+    new_cols = np.column_stack([...]).astype("float32")     # always float32
+    return np.hstack([X_base, new_cols])
+approach.extra_features = extra_features
+```
+
+Key column names available in `base_names` (look up position with `idx[name]`):
+
+| Name | Description |
+|---|---|
+| `seller_input_length/width/height` | Raw seller-reported dims |
+| `seller_volume`, `seller_girth`, `seller_max_dim` | Seller-derived volumetric |
+| `seller_dim_wt` | `seller_volume / 139` — carrier billing proxy |
+| `seller_dim_wt_ratio` | `seller_dim_wt / label_weight_lb` — light-for-size signal |
+| `margin_to_max_dim`, `margin_to_volume`, `margin_to_weight_oz` | Signed distance from each SOYO threshold (negative = already exceeds at listing) |
+| `seller_exceeds_max_dim`, `seller_exceeds_volume` | Binary flags: certain SOYO at listing |
+| `label_length/width/height`, `label_volume`, `label_girth`, `has_label_dims` | Label dims (0-filled when absent; `has_label_dims` is the explicit indicator) |
+| `label_weight_lb` | Seller-chosen weight class |
+| `shipping_class_name`, `service_class`, `carrier` | Categorical — ordinal-encoded per fold |
+
+`pred_dims[:, 0/1/2]` = M1-predicted `scan_length / scan_width / scan_height`.
+
+Memory rule: each new `float32` scalar column costs ~1 MB at 250k rows. Safe to add dozens. Avoid one-hot encoding high-cardinality columns or pairwise interaction matrices.
+
+#### Lever 7 — `resample_training(X_tr, y_cl_tr)` (function)
+Resamples the training set before M2 fit. Default is a no-op. Override to handle imbalance when `build_sample_weights()` is insufficient or the architecture doesn't support `sample_weight`.
+
+```python
+# Option A — random majority undersampling (pure numpy, no new dependencies)
+from resample_strategies import undersample_majority
+approach.resample_training = lambda X, y: undersample_majority(X, y, ratio=10)
+# ratio=10 → 10 majority rows per minority row (601:1 → 10:1)
+
+# Option B — SMOTE oversampling (requires imbalanced-learn, already in .venv)
+from resample_strategies import smote_oversample
+approach.resample_training = smote_oversample
+```
+
+Applied **after** `extra_features()`, **before** `build_sample_weights()` and `m2.fit()`. `build_sample_weights()` receives the *resampled* labels — if resampling already balances the classes, return `None` from `build_sample_weights()` to avoid double-counting.
+
+Not supported: `adasyn_oversample` (too few minority examples — <500 per fold), `BalancedBaggingClassifier` (changes model type — use `imblearn` directly if needed).
+
+---
 
 **What you CANNOT do:**
 - Modify `prepare.py` or `eval.py`. They are read-only. `prepare.py` owns the fixed fold indices, the raw feature matrices, and the saved categorical strings. `eval.py` owns the evaluation contract.
@@ -177,21 +323,19 @@ As an example use case, a user might leave you running while they sleep. At ~10 
 
 Work through these in order after establishing the baseline. A change is only *kept* if `val_metric` strictly increases.
 
-### 1 — Volumetric (Dimensional) Weight Features
+### 1 — M1-Corrected Dimensional Weight Ratio
 
-Carriers bill by the greater of actual weight vs. *dimensional weight* (L×W×H ÷ 139 for UPS/FedEx). Packages where DIM weight >> label weight are systematically larger than reported. Add to `extra_features()`:
+`seller_dim_wt` (seller volume / 139) and `pred_dim_wt` (M1-predicted volume / 139) are **already in `X_base` and the default `extra_features()` respectively** — do not add them again. The novel signal here is their ratio to `label_weight_lb` using M1-corrected dims, which encodes how much the carrier's billing weight diverges from the seller's declared weight:
 
 ```python
-# Always use idx[] for column lookups — never hardcode column positions
-seller_dim_wt = (X_base[:, idx["seller_input_length"]] *
-                 X_base[:, idx["seller_input_width"]]  *
-                 X_base[:, idx["seller_input_height"]] / 139).astype("float32")
-pred_dim_wt   = (pred_volume / 139).astype("float32")
-dim_wt_ratio  = (seller_dim_wt / (X_base[:, idx["label_weight_lb"]] + 1e-3)).astype("float32")
-# include seller_dim_wt, pred_dim_wt, dim_wt_ratio in np.hstack
+# pred_dim_wt is already in X_base via extra_features() — use idx[] to retrieve it
+# The novel addition: M1-corrected dim-weight vs declared label weight
+pred_dim_wt_ratio = (pred_volume / 139 /
+                     (X_base[:, idx["label_weight_lb"]] + 1e-3)).astype("float32")
+# include pred_dim_wt_ratio in np.hstack
 ```
 
-Memory cost: 3 vectors × ~1 MB ≈ 3 MB. Safe.
+Memory cost: 1 vector × ~1 MB. Safe.
 
 ### 2 — Carrier-Specific Correction Ratios
 
@@ -211,16 +355,16 @@ Replace sample-weight upweighting with XGBoost's native asymmetric cost. Edit `b
 
 ### 4 — Threshold Proximity Features
 
-The decision boundary is exactly `pred_volume = 1920` and `pred_girth = 39`. Features that encode how far each sample is from the boundary give M2 a direct signal for the hard cases:
+The SOYO thresholds are `volume > 12,376 in³` and `max_dim > 45 in`. Features that encode how far M1-predicted dimensions are from these hard boundaries give M2 a direct signal for near-threshold cases:
 
 ```python
-VOLUME_THR = 1920.0
-GIRTH_THR  = 39.0
-vol_margin   = (pred_volume - VOLUME_THR).astype("float32")    # negative = safe, positive = oversized
-girth_margin = (pred_girth  - GIRTH_THR).astype("float32")
-vol_ratio    = (pred_volume / VOLUME_THR).astype("float32")    # normalized proximity
-girth_ratio  = (pred_girth  / GIRTH_THR).astype("float32")
-# include vol_margin, girth_margin, vol_ratio, girth_ratio in np.hstack
+VOLUME_THR = 12376.0   # cubic inches — matches prepare.py SOYO_VOLUME_THR
+DIM_THR    = 45.0      # inches — matches prepare.py SOYO_MAX_DIM_THR
+vol_margin   = (pred_volume  - VOLUME_THR).astype("float32")   # negative = safe, positive = oversized
+dim_margin   = (pred_max_dim - DIM_THR).astype("float32")
+vol_ratio    = (pred_volume  / VOLUME_THR).astype("float32")   # normalized proximity
+dim_ratio    = (pred_max_dim / DIM_THR).astype("float32")
+# include vol_margin, dim_margin, vol_ratio, dim_ratio in np.hstack
 ```
 
 ### 5 — Seller vs. Label Dimension Discrepancy
@@ -254,13 +398,14 @@ pred_density = (X_base[:, idx["label_weight_lb"]] / (pred_volume + 1e-3)).astype
 The default M1 uses depth=6, 200 trees. For scan-dimension prediction, a deeper, slower M1 produces better features for M2. Try:
 
 ```python
-M1_PARAMS = dict(
+approach.M1_PARAMS = dict(
+    architecture    = "xgb",
     n_estimators    = 400,
     max_depth       = 8,
     learning_rate   = 0.03,
     subsample       = 0.8,
     colsample_bytree= 0.8,
-    random_state    = RANDOM_STATE,
+    random_state    = 42,
     n_jobs          = -1,
     verbosity       = 0,
     device          = "cpu",
@@ -274,7 +419,8 @@ The immutable CV loop always passes `eval_set=[(X_val, y_cl_val)]` to `m2.fit()`
 **Tip on eval_metric**: The default `logloss` treats both classes equally. For an imbalanced problem where we care about the minority class, consider `aucpr` (area under precision-recall curve) — it weights the minority class more heavily and tends to stop at a better F1 operating point than logloss:
 
 ```python
-M2_PARAMS = dict(
+approach.M2_PARAMS = dict(
+    architecture         = "xgb",
     n_estimators         = 1000,
     early_stopping_rounds= 30,
     max_depth            = 6,
@@ -282,7 +428,7 @@ M2_PARAMS = dict(
     subsample            = 0.8,
     colsample_bytree     = 0.8,
     eval_metric          = "aucpr",   # better than logloss for minority-class F1
-    random_state         = RANDOM_STATE,
+    random_state         = 42,
     n_jobs               = -1,
     verbosity            = 0,
     device               = "cpu",
@@ -320,7 +466,8 @@ log_label_wt   = np.log1p(X_base[:, idx["label_weight_lb"]]).astype("float32")
 Shallow trees (depth 3–4) are less prone to overfitting on the minority class and often work better with aggressive class weighting:
 
 ```python
-M2_PARAMS = dict(
+approach.M2_PARAMS = dict(
+    architecture    = "xgb",
     n_estimators    = 600,
     max_depth       = 4,
     learning_rate   = 0.03,
@@ -328,7 +475,7 @@ M2_PARAMS = dict(
     subsample       = 0.8,
     colsample_bytree= 0.7,
     eval_metric     = "logloss",
-    random_state    = RANDOM_STATE,
+    random_state    = 42,
     n_jobs          = -1,
     verbosity       = 0,
     device          = "cpu",

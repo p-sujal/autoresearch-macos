@@ -5,6 +5,8 @@ description = "Autonomous pretraining research swarm"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
+    "catboost>=1.2.10",
+    "imblearn>=0.0",
     "lightgbm>=4.6.0",
     "matplotlib>=3.10.8",
     "numpy>=2.2.6",
