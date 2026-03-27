@@ -323,3 +323,15 @@
 
 **Pre-run expectation**: May be slight gain. If discard — 5 consecutive, time to pivot to a completely new strategy.
 
+**Result**: 0.359020 — KEEP (barely, +0.000316). Lower lr helps slightly — finer gradient steps find marginally better aucpr optimum. best_val_metric = 0.359020. Try lr=0.02 with n_estimators=2000 to see if trend continues.
+
+---
+
+## Experiment 24 — lr=0.02 n_estimators=2000
+
+**Hypothesis**: lr=0.03 improved over 0.05. Try lr=0.02 with 2000 trees. Early stopping will prevent full runtime. The pattern suggests diminishing returns but let's confirm.
+
+**Implementation**: Change lr=0.03→0.02, n_estimators=1500→2000.
+
+**Pre-run expectation**: Marginal improvement or diminishing returns. If discard, lr direction exhausted at 0.03.
+
