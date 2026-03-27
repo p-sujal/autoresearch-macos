@@ -25,12 +25,12 @@ Switching model architecture (human only — not the agent):
 """
 import warnings
 import numpy as np
-from approach_control import approach          # ← human changes "approach_control" to switch pipeline
+from approach_a import approach          # ← human changes "approach_control" to switch pipeline
 
 warnings.filterwarnings("ignore")
 
 # ── HUMAN: set model architecture (change "model_xgb" to switch) ─────────────
-from model_xgb import configure          # ← human changes "model_xgb" to switch architecture
+from model_svm import configure          # ← human changes "model_xgb" to switch architecture
 configure(approach)                      # loads M1_PARAMS + M2_PARAMS with library defaults
 # ─────────────────────────────────────────────────────────────────────────────
 
