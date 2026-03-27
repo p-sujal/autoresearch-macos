@@ -739,3 +739,17 @@
 **Implementation**: lr=0.04→0.03, iterations=500→750. Remove od/eval_metric params. Keep subsample=0.8, rsm=0.8, depth=6, weight=2.0.
 
 **Pre-run expectation**: Marginal gain or slight loss — learning rate is already near-optimal.
+
+**Result**: 0.368557 — DISCARD. lr=0.03 worse than 0.04. lr=0.04 confirmed optimal for CatBoost. 4 consecutive discards.
+
+**Next Steps**: Final CatBoost experiment before pivot — try lr=0.05, iterations=400. The pattern lr=0.03→0.369, lr=0.04→0.378 shows higher lr helps. Does this continue to 0.05? If discard (5th consecutive), trigger PIVOT. Will pivot to trying XGB with CatBoost-informed params (specifically, subsample=0.8 may work differently with the current fully-tuned XGB config, since we only tested subsample=0.8 early in the XGB optimization before min_child/lr/etc were tuned).
+
+---
+
+## Experiment 54 — CatBoost lr=0.05 iterations=400
+
+**Hypothesis**: lr pattern: 0.03→0.369, 0.04→0.378. Higher lr is better. Does 0.05 continue? Fewer iterations (400) to maintain equivalent learning budget. If this wins, the CatBoost sweet spot shifted upward from the XGB lr=0.04. If discard, CatBoost direction exhausted — trigger PIVOT.
+
+**Implementation**: lr=0.03→0.05, iterations=750→400. Keep subsample=0.8, rsm=0.8, depth=6, weight=2.0.
+
+**Pre-run expectation**: 50/50 — the lr vs iterations tradeoff may or may not favor 0.05.

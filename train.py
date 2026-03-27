@@ -79,9 +79,9 @@ approach.M2_PARAMS = dict(
 # approach_a uses CLASSIFIER_PARAMS — early stopping with aucpr (minority-class aware)
 approach.CLASSIFIER_PARAMS = dict(
     architecture        = "catboost",
-    iterations          = 750,      # lr=0.03 needs more iterations for same capacity as lr=0.04 x 500
+    iterations          = 400,      # lr=0.05 needs fewer iterations (0.05 x 400 = 0.04 x 500)
     depth               = 6,
-    learning_rate       = 0.03,     # finer steps (XGB lr=0.03 gave marginal keep too)
+    learning_rate       = 0.05,     # try higher lr; 0.04 beats 0.03, does 0.05 also help?
     rsm                 = 0.8,
     subsample           = 0.8,
     bootstrap_type      = "Bernoulli",
