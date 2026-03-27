@@ -20,6 +20,14 @@ To set up a new experiment, work with the user to:
 
 Each experiment runs on Apple Silicon M2 CPU via XGBoost. The training script completes one full **Stratified 5-Fold CV** — target runtime is **< 10 minutes** per run.
 
+**Keep threshold (SIGMA)**:
+
+```
+SIGMA = 0.0001
+```
+
+An experiment is **kept** if `new_val_metric >= best_val_metric + SIGMA`. This enforces a minimum meaningful improvement — gains smaller than SIGMA are treated as noise and discarded. The 5-fold CV std is typically ±0.004–0.005, so SIGMA should be well below that (to not throw away real gains) but above pure floating-point noise. Adjust this value here if you want to be stricter (higher) or more permissive (lower).
+
 **What you CAN do:**
 - Modify `train.py` — it is the only file you edit. Everything inside the `BEGIN EXPERIMENT … END EXPERIMENT` block is fair game: `M1_PARAMS`, `M2_PARAMS`, and the `extra_features()` function body.
 
@@ -111,18 +119,24 @@ The experiment runs on a dedicated branch (e.g. `autoresearch/mar25`), always cr
 LOOP FOREVER:
 
 1. Look at the git state: confirm the current branch and last kept commit.
-2. **Formulate Hypothesis**: Read `agent_thoughts.md` and `results.tsv` to understand previous attempts. Write your next hypothesis and plan into `agent_thoughts.md`.
+2. **Formulate Hypothesis**: Before proposing anything, do a structured memory review:
+   a. Read the **full** `agent_thoughts.md`. Identify every experiment that was discarded and the stated reason. Build a mental blocklist: "Feature X failed because Y — do not retry unless the setup has materially changed."
+   b. Read `results.tsv`. Note which hypotheses from the backlog below have already been attempted (keep or discard).
+   c. Scan the hypothesis backlog and **skip any entry that was already tried or is ruled out by a discard reason in `agent_thoughts.md`**. For example, if Hypothesis 2 failed because "ratio features add division noise on top of pred_dims which are already in X_base", do not retry ratio features under a different name without a concrete reason the issue no longer applies.
+   d. From the remaining candidates, pick the one most likely to succeed given what `agent_thoughts.md` reveals about which signal families have traction. Prefer directions that are novel relative to past attempts, not variations on a family already exhausted.
+   e. If the backlog is fully exhausted, use `agent_thoughts.md` insights to generate a **new** hypothesis: look for signal families mentioned in "Next Steps" notes, interactions between kept features, or architectural changes not yet tried.
+   f. Write your next hypothesis and plan into `agent_thoughts.md`, explicitly noting which past experiments informed your choice and why you expect this direction to succeed where others did not.
 3. Tune `train.py` with an experimental idea — directly hack the code inside the `BEGIN EXPERIMENT` block.
 4. `git add train.py agent_thoughts.md && git commit -m "experiment: <description>"` (never `git add -A`).
 5. Run the experiment: `.venv/bin/python train.py > run.log 2>&1` (redirect everything).
 6. Read out the results: `grep "^val_metric:\|^  CV" run.log`
 7. If the grep output is empty, the run crashed. Run `tail -n 50 run.log` to read the Python stack trace.
 8. Record the result in `results.tsv` and update `agent_thoughts.md` with your analysis of the outcome.
-9. If `val_metric` **strictly increased**: `git add results.tsv agent_thoughts.md && git commit --amend --no-edit` to fold the updates into the experiment commit.
-10. If `val_metric` is equal or worse:
+9. If `new_val_metric >= best_val_metric + SIGMA` (**keep threshold met**): record status `keep` in `results.tsv`, set `best_val_metric = new_val_metric`, then `git add results.tsv agent_thoughts.md && git commit --amend --no-edit` to fold the updates into the experiment commit.
+10. If `new_val_metric < best_val_metric + SIGMA` (**below keep threshold — includes ties, tiny gains, and regressions**):
    a. Record the result in `results.tsv` with status `discard` or `crash`.
    b. `git add results.tsv agent_thoughts.md && git commit --amend --no-edit` to include the result/thoughts in the experiment commit.
-   c. Revert `train.py` to the state of the previous commit: `git checkout HEAD~1 -- train.py`.
+   c. Revert `train.py` to the state of the previous kept commit: `git checkout HEAD~1 -- train.py`.
    d. `git add train.py && git commit -m "revert: discard experiment (val_metric: <value>)"`.
 
 The branch always points to the latest *kept* state. The `results.tsv` captures the full history including discards.
@@ -131,7 +145,7 @@ The branch always points to the latest *kept* state. The `results.tsv` captures 
 
 To maintain efficiency and avoid getting stuck:
 
-- **Pivot Strategy**: If you have **5 consecutive discard/crash runs** OR **5 consecutive runs of minimal improvement** (e.g., < 0.0001), pivot your strategy. If you were focused on feature engineering, switch to hyperparameter tuning, or try a radically different feature set.
+- **Pivot Strategy**: If you have **5 consecutive discard/crash runs** OR **5 consecutive kept runs with improvement < SIGMA** (gains are real but negligible — the direction is exhausted), pivot your strategy. If you were focused on feature engineering, switch to hyperparameter tuning, or try a radically different feature set.
 - **Ask to Stop**: If you reach **10 consecutive runs** that are a combination of discards or minimal improvements, stop and ask the human if they want you to continue with a new direction.
 - **Full Stop**: If you have **10 consecutive discard runs** OR if the `val_metric` suggests the model has converged (no significant improvement over multiple kept runs), stop the experiment loop.
 
