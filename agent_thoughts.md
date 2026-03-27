@@ -501,3 +501,17 @@
 
 **Pre-run expectation**: Likely worse but worth checking. 4 consecutive discards if this fails.
 
+**Result**: 0.355372 — DISCARD. depth=5 worse than 6. depth=6 is confirmed optimal regardless of the supporting config. 4 consecutive discards.
+
+**Next Steps**: Approaching pivot trigger. Try grow_policy="lossguide" (leaf-wise XGBoost growth like LightGBM). With max_leaves=64 (≈2^6), XGB will grow the deepest leaves first rather than level-by-level. This is a genuinely different tree structure that might capture minority-class boundary better.
+
+---
+
+## Experiment 37 — grow_policy=lossguide max_leaves=64
+
+**Hypothesis**: XGBoost's default "depthwise" growth builds complete levels. "lossguide" (leaf-wise) prioritizes the leaf with highest loss reduction, focusing more depth where the data is complex. For minority-class boundary detection, leaf-wise growth may naturally allocate more splits near the threshold boundary. This is the same idea as LightGBM but within XGB's gradient framework (which worked better for this problem than LGBM).
+
+**Implementation**: Replace max_depth=6 with grow_policy="lossguide", max_leaves=64. Restore depth=6 OR remove it (lossguide ignores max_depth, uses max_leaves). Keep all other winning params.
+
+**Pre-run expectation**: Novel direction — if this works, it may break the 5-discard streak. If discard, trigger pivot.
+
