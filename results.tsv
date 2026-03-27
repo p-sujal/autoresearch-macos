@@ -25,3 +25,4 @@ fcfd668	0.569818	keep	M2 subsample=0.6 more stochasticity per tree
 112aa0d	0.568178	discard	M2 subsample=0.5 colsample_bytree=0.6 too much stochasticity
 c2b99d1	0.569147	discard	M2 min_child_weight=10 too restrictive
 9d1aed9	0.568329	discard	re-try carrier correction ratios with tuned M2 — still harmful
+9fd4eda	0.569074	discard	M1 subsample=0.7 colsample_bytree=0.7 OOF diversity

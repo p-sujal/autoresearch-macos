@@ -444,3 +444,19 @@ Variance is low (±0.0051), which is good — the signal is stable across folds.
 - 3 consecutive discards. Reverting.
 
 **Next Steps**: Try M1 subsample/colsample tuning — the M1 hyperparameters haven't been tuned on subsample/colsample axes. Reducing M1 subsample to 0.7 may produce better OOF predictions via more diverse M1 ensemble. Or try adding M1 colsample_bytree=0.7 (currently 0.8).
+
+---
+
+## Experiment 26 — M1 subsample=0.7 colsample_bytree=0.7 for better OOF diversity
+
+**Hypothesis**: M1's OOF predictions (via 3-fold CV) are the features that feed M2. Currently M1 uses subsample=0.8 and colsample_bytree=0.8. Reducing slightly should produce more diverse M1 ensembles which yield better-calibrated OOF predictions. Since the OOF predictions go into M2 training (and the direct predictions go into M2 val/test), improving M1's stochasticity may help.
+
+**Implementation**: M1_PARAMS only:
+- subsample=0.7, colsample_bytree=0.7 (both reduced from 0.8)
+
+**Result**: val_metric=0.569074 (-0.000744 vs current best). **DISCARD**
+- Folds: [0.5753, 0.5679, 0.5717, 0.5597, 0.5708]
+- Mixed results: folds 1 and 2 improved but folds 3, 4, 5 dropped. Fold 2 is now the best it's been (0.5679), but overall the M1's OOF predictions are slightly noisier with reduced subsample/colsample.
+- 4 consecutive discards. Reverting.
+
+**Next Steps**: 4 consecutive discards — near the pivot threshold again. Try one more targeted experiment: M2 colsample_bytree=0.6 alone (without changing subsample). Exp 23 tried both together but maybe colsample alone is helpful. If that also discards, trigger second pivot.
