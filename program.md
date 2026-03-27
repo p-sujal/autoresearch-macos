@@ -6,7 +6,7 @@ Karpathy-style autonomous research loop for maximizing the F1-Score of the **Ove
 
 To set up a new experiment, work with the user to:
 
-1. **Agree on a run tag**: propose a tag based on today's date (e.g. `mar25`). The branch `autoresearch/<tag>` must not already exist — this is a fresh run.
+1. **Agree on a run tag**: propose a tag based on today's date **and time** (e.g. `mar25-1430` for March 25 at 2:30 PM). Including the time allows multiple independent runs per day. The branch `autoresearch/<tag>` must not already exist — this is a fresh run.
 2. **Create the branch**: `git checkout -b autoresearch/<tag>` from `autoresearch_demo` (always branch from `autoresearch_demo`, not master).
 3. **Read the in-scope files**: Read these files for full context before touching anything:
    - `prepare.py` — fixed constants, data loading, target derivation, fold generation. Do not modify.
@@ -260,7 +260,7 @@ Update this file *before* you run the experiment (to state the hypothesis) and *
 
 ## The experiment loop
 
-The experiment runs on a dedicated branch (e.g. `autoresearch/mar25`), always created from `autoresearch_demo`.
+The experiment runs on a dedicated branch (e.g. `autoresearch/mar25-1430`), always created from `autoresearch_demo`.
 
 LOOP FOREVER:
 
@@ -305,7 +305,7 @@ To maintain efficiency and avoid getting stuck:
 
 ### Wrap-Up: Experiment Summary
 
-When the experiment loop ends (either by "Ask to Stop", "Full Stop", or human instruction), create a summary file named `summary_<tag>.md` (e.g. `summary_mar26.md`) in the repo root. The file must contain:
+When the experiment loop ends (either by "Ask to Stop", "Full Stop", or human instruction), create a summary file named `summary_<tag>.md` (e.g. `summary_mar25-1430.md`) in the repo root. The file must contain:
 
 1. **Final Result** — baseline val_metric, best val_metric, absolute and relative improvement, total experiments run (kept / discarded).
 2. **Final Model Config** — the exact `M1_PARAMS`, `M2_PARAMS`, and engineered features in the best `train.py`.
