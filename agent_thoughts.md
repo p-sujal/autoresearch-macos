@@ -613,3 +613,17 @@
 **Implementation**: Add min_data_in_leaf=5 to the winning CatBoost config (iterations=500, depth=6, lr=0.04, rsm=0.7, subsample=0.75, bootstrap=Bernoulli, weight=2.0).
 
 **Pre-run expectation**: Should reduce variance and push mean F1 above 0.373101.
+
+**Result**: 0.373101 — DISCARD (identical to best). min_data_in_leaf=5 has no effect — trees at depth=6 with 300k samples don't create small leaves naturally.
+
+**Next Steps**: Try l2_leaf_reg=1 (CatBoost default is 3). Reducing L2 regularization lets the model make more aggressive weight updates on the leaves, which may better capture the minority class boundary.
+
+---
+
+## Experiment 45 — CatBoost l2_leaf_reg=1 (reduced L2 regularization)
+
+**Hypothesis**: CatBoost's default l2_leaf_reg=3 is more aggressive than XGB's default lambda=1. Reducing to 1 aligns CatBoost's regularization with XGB's and may allow more aggressive leaf weight updates that capture the minority class boundary more precisely.
+
+**Implementation**: Add l2_leaf_reg=1 to the winning config. Keep all other params (iterations=500, depth=6, lr=0.04, rsm=0.7, subsample=0.75, bootstrap=Bernoulli, weight=2.0).
+
+**Pre-run expectation**: If under-regularized at default=3, this should improve. If default was already optimal, expect similar or slightly worse.

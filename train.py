@@ -85,7 +85,7 @@ approach.CLASSIFIER_PARAMS = dict(
     rsm                 = 0.7,      # column sampling ratio (≈ colsample_bytree in XGB)
     subsample           = 0.75,     # row sampling (requires bootstrap_type=Bernoulli)
     bootstrap_type      = "Bernoulli",
-    min_data_in_leaf    = 5,        # stronger leaf protection (≈ min_child_weight in XGB)
+    l2_leaf_reg         = 1.0,      # default 3.0; reduce to allow more aggressive splits
     random_seed         = 42,
     verbose             = 0,
 )
