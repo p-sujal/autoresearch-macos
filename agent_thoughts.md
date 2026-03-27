@@ -493,3 +493,21 @@ Variance is low (±0.0051), which is good — the signal is stable across folds.
 - Reverting.
 
 **Next Steps**: Try a more aggressive sample weight — the current sqrt (~3x) has been helpful. What about a fractional weight like 1.5x (even softer than sqrt)? Or try the combination approach: tune n_est upward slightly (2200 or 2500 with lr=0.01) to see if we can squeeze a tiny bit more. Though that was already tried at 0.008/2500 and failed. Maybe 0.01/2500 (same lr, more trees) has marginally different effect.
+
+---
+
+## Experiment 29 — n_est=2500 same lr=0.01 (vs Exp 20 which used 0.008/2500)
+
+**Hypothesis**: Exp 19 (0.01/2000=0.569391) and Exp 20 (0.008/2500=0.569295) showed that more trees with the same total budget helps. But Exp 20 used a lower lr, which may have been the issue. Trying 0.01/2500 (same lr, +25% trees) explicitly — slightly more capacity without changing the gradient step size. This exact combo hasn't been tried.
+
+**Note**: Exp 22 (subsample=0.6) changed the training dynamics significantly. These combinations are all new with the subsample=0.6 config.
+
+**Implementation**:
+- M2: n_estimators=2500, lr=0.01 (subsample=0.6 already in place)
+
+**Result**: val_metric=0.569731 (-0.000087 vs current best 0.569818). **DISCARD**
+- Folds: [0.5728, 0.5677, 0.5717, 0.5625, 0.5740], variance=±0.0042 (best ever!)
+- Incredibly close. Folds 2, 4, 5 improved substantially but folds 1 and 3 dropped. The 2500-tree model has lower variance but slightly lower mean.
+- 2 consecutive discards after second pivot. Reverting.
+
+**Next Steps**: Try n_est=3000 with lr=0.01 to see if more trees at this lr converge better. The variance is clearly improving with more trees, and the mean might catch up. Also note: 2500 trees vs 2000 had 5 fold changes: +2 folds, -2 folds — the model is right at the boundary of over/underfitting for different folds.

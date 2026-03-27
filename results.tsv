@@ -28,3 +28,4 @@ c2b99d1	0.569147	discard	M2 min_child_weight=10 too restrictive
 9fd4eda	0.569074	discard	M1 subsample=0.7 colsample_bytree=0.7 OOF diversity
 38da958	0.569037	discard	M2 colsample_bytree=0.6 alone — SECOND PIVOT triggered
 213e2f6	0.568720	discard	M2 max_delta_step=1 imbalanced classification pivot
+4b9273f	0.569731	discard	M2 n_est=2500 lr=0.01 with subsample=0.6 — narrow miss
