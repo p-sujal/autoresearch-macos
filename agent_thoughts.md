@@ -767,3 +767,17 @@
 **Implementation**: architecture="lgbm", n_estimators=1000, early_stopping_round=50, metric="average_precision", num_leaves=63, learning_rate=0.04, subsample=0.8, subsample_freq=1, colsample_bytree=0.7, min_child_samples=20. Keep weight=2.0.
 
 **Pre-run expectation**: High potential if early_stopping_round activates. May get similar F1 gains to XGB's aucpr early stopping breakthrough.
+
+**Result**: 0.346632 — DISCARD. LGBM AUC early stopping works (monkey-patch fixes verbose issue) but LGBM probability calibration is fundamentally weaker than XGB/CatBoost for threshold sweeping. LGBM direction abandoned.
+
+**Next Steps**: Return to CatBoost best config. Try CatBoost score_function="L2" — this changes split scoring from default Cosine to L2 norm. Genuinely unexplored direction for CatBoost that may find different tree structures.
+
+---
+
+## Experiment 56 — CatBoost score_function=L2
+
+**Hypothesis**: CatBoost default score_function="Cosine" normalizes split scores. "L2" uses raw L2 norm instead. For imbalanced classification near threshold boundaries, L2 scoring may find more discriminative splits than Cosine. This is a low-cost experiment (same computational cost as baseline CatBoost).
+
+**Implementation**: Add score_function="L2" to the winning CatBoost config (iterations=500, depth=6, lr=0.04, rsm=0.8, subsample=0.8, bootstrap=Bernoulli, weight=2.0).
+
+**Pre-run expectation**: May find different splits. Small potential gain.
