@@ -7,3 +7,4 @@ bb83ef0	0.211937	discard	actual SVM via CLASSIFIER_PARAMS class_weight=balanced 
 121b0ba	0.309809	keep	XGB early stopping rounds=30 eval_metric=aucpr (minority-class aware stopping)
 60bfe0a	0.275257	discard	XGB depth=4 lr=0.02 n_estimators=2000 (shallower worse, depth=6 needed)
 2a1c1ac	0.320719	keep	add min_child_weight=3 colsample_bytree=0.7 to winning config (+0.011)
+bdb848a	0.335860	keep	subsample=0.7 early_stopping_rounds=50 (+0.015)

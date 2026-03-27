@@ -103,3 +103,17 @@
 
 **Pre-run expectation**: Small gain over 0.320719.
 
+**Result**: 0.335860 — KEEP (+0.015). Row subsampling + more patience both contributed. The model benefits from stochastic training. best_val_metric = 0.335860.
+
+**Next Steps**: Push regularization further. Try colsample_bytree=0.6 (tighter column subsampling). Or try softer sample weighting (sqrt of 9x ratio). Or try 2x weight upweighting (hypothesis 9B).
+
+---
+
+## Experiment 8 — tighter column subsampling colsample_bytree=0.6
+
+**Hypothesis**: colsample_bytree=0.7 already helped. Going to 0.6 adds more diversity per tree, reducing correlation between trees and further reducing variance. The feature set for approach_a is ~23 features, so 0.6 means ~14 features per tree — still enough signal.
+
+**Implementation**: Change colsample_bytree from 0.7 → 0.6. Keep all other best-config params.
+
+**Pre-run expectation**: Small gain or neutral. If it hurts, revert to 0.7.
+
