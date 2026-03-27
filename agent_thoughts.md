@@ -781,3 +781,45 @@
 **Implementation**: Add score_function="L2" to the winning CatBoost config (iterations=500, depth=6, lr=0.04, rsm=0.8, subsample=0.8, bootstrap=Bernoulli, weight=2.0).
 
 **Pre-run expectation**: May find different splits. Small potential gain.
+
+**Result**: 0.370921 — DISCARD. L2 worse than default Cosine. 7 consecutive discards total.
+
+**Next Steps**: CatBoost grow_policy="Lossguide" + max_leaves=64. This abandons CatBoost's symmetric constraint and grows trees leaf-wise (like LightGBM). In XGB, lossguide gave identical results (XGB already converged). For CatBoost, the change from symmetric to leaf-wise is more fundamental — it may capture a genuinely different decision boundary. If discard (8th consecutive), approach_a appears fully converged — consider writing summary.
+
+---
+
+## Experiment 57 — CatBoost grow_policy=Lossguide max_leaves=64
+
+**Hypothesis**: CatBoost's default symmetric tree forces same split at each level. Lossguide breaks this, growing each leaf greedily by loss reduction (like LightGBM). With max_leaves=64 (≈depth 6), the tree capacity is the same but the structure is fundamentally different. May find a better minority-class boundary by allowing asymmetric leaf growth.
+
+**Implementation**: Add grow_policy="Lossguide", max_leaves=64 to the winning CatBoost config. Remove score_function override.
+
+**Pre-run expectation**: Genuinely novel structure. If discard, declare approach_a converged.
+
+**Result**: 0.362938 — DISCARD. CatBoost's symmetric trees are a core design strength — Lossguide abandons this and performs worse. 8 consecutive discards from the best. approach_a CONVERGED.
+
+**Final state**: Best val_metric = 0.377883 (CatBoost, rsm=0.8, subsample=0.8, depth=6, lr=0.04, iterations=500, weight=2.0). Reverted train.py to this winning config. Writing session summary.
+
+---
+
+## Session Summary
+
+**Best result**: 0.377883 (CatBoost, Exp 50, commit 8ed3f1f)
+
+**Total experiments**: 57
+
+**Key breakthroughs**:
+1. aucpr eval metric + XGB early stopping: +0.054 (biggest single gain, from 0.255 to 0.310)
+2. Regularization stack (min_child=3, colsample=0.7, subsample=0.7): combined +0.026
+3. Sample weight tuning (9x→2.0): +0.016
+4. lr=0.04 sweet spot: +0.004
+5. Pivot to CatBoost: +0.010 over best XGB
+
+**Algorithm landscape**:
+- XGB (best 0.367800, fully exhausted)
+- CatBoost (best 0.377883, fully exhausted)
+- LGBM (0.284, no aucpr early stopping, fundamental limitation)
+- RF (0.220, bagging too weak)
+- SVM (0.211, linear boundary insufficient)
+
+**Bottleneck**: approach_a feature ceiling. Seller-reported dims + threshold proximity features max out at ~0.38 F1 for the oversized class. Next improvement requires pipeline change (approach_b or approach_c with M1 regression).

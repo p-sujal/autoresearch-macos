@@ -82,10 +82,9 @@ approach.CLASSIFIER_PARAMS = dict(
     iterations          = 500,
     depth               = 6,
     learning_rate       = 0.04,
-    rsm                 = 0.8,
-    subsample           = 0.8,
+    rsm                 = 0.8,          # sweet spot (0.7→0.731, 0.8→0.733, 0.9→0.367)
+    subsample           = 0.8,          # sweet spot (0.75→0.373, 0.8→0.378, 0.85→0.367)
     bootstrap_type      = "Bernoulli",
-    score_function      = "L2",     # try L2 split scoring vs default Cosine
     random_seed         = 42,
     verbose             = 0,
 )

@@ -56,3 +56,5 @@ b1b1d81	0.373826	discard	CatBoost weight=3.0 (XGB collapse doesn't transfer but 
 f1602c2	0.368557	discard	CatBoost lr=0.03 iterations=750 (lr=0.04 confirmed better, 4 consecutive discards)
 c8d9ae2	0.356642	discard	CatBoost lr=0.05 iterations=400 (lr=0.04 optimal, 5 consecutive discards — PIVOT)
 0c2d24b	0.346632	discard	LGBM AUC early stopping monkey-patch (works but LGBM prob calibration weaker)
+b01b580	0.370921	discard	CatBoost score_function=L2 (default Cosine better, 7 consecutive discards)
+f7210f9	0.362938	discard	CatBoost grow_policy=Lossguide (symmetric trees better, 8 consecutive — CONVERGED)
