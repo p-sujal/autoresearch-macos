@@ -110,14 +110,14 @@ def build_sample_weights(y_cl_tr: np.ndarray) -> np.ndarray:
       Do NOT combine both or the imbalance correction is applied twice.
     - class 0 = oversized (minority), class 1 = fits Mercari (majority)
     """
-    return None   # SMOTE balances classes — no additional weighting needed
+    n_minority, n_majority = np.bincount(y_cl_tr)
+    return np.where(y_cl_tr == 0, np.sqrt(n_majority / n_minority), 1.0).astype("float32")
 
 
 approach.build_sample_weights = build_sample_weights
 
 # ── Resampling strategy (optional — Lever 7) ──────────────────────────────────
-from resample_strategies import smote_oversample
-approach.resample_training = smote_oversample
+# Default: no resampling (no-op). Uncomment one of the lines below to override.
 # If resampling balances the classes, return None from build_sample_weights above
 # to avoid applying imbalance correction twice.
 #
