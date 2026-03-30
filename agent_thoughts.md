@@ -175,3 +175,15 @@ weight_oz unchanged at 1600.
 **Hypothesis**: LGBM is fast, so 800 trees at lr=0.03 should still be within budget. More trees may continue to improve the delta regression. Unlike XGBoost (which plateaued at 400), LGBM's leaf-wise growth may continue to improve at higher capacities.
 
 **Implementation**: n_estimators=800, architecture="lgbm". Keep delta + 9500/38.
+
+**Result**: 0.375497 — KEEP. Still improving at 800 trees. LGBM didn't plateau like XGBoost did. Worth pushing further.
+
+**Next Steps**: Try 1500 trees. LGBM trains faster than XGBoost per tree.
+
+---
+
+## Experiment 12: LightGBM M1 1500 trees + delta + 9500/38
+
+**Hypothesis**: LGBM at 800 trees is still improving over 400. Push to 1500 to test further convergence. lr=0.03 at 1500 trees = effective boosting rounds. LGBM's fast training should keep runtime < 10 min.
+
+**Implementation**: n_estimators=1500, architecture="lgbm".
