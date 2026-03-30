@@ -137,3 +137,15 @@ weight_oz unchanged at 1600.
 **Hypothesis**: The 8000/35 threshold was tuned against the weaker M1 (absolute, 200 trees). The improved M1 (delta, 400/depth-8) is more accurate, so packages near the real threshold (12376/45) may now be predicted more correctly. Try 9500/38 — less aggressive than 8000/35 — to test if more accurate M1 allows a more lenient threshold.
 
 **Implementation**: volume_in3=9500, max_dim_in=38. Keep delta + 400/depth-8 M1.
+
+**Result**: 0.351690 ± 0.0208 — KEEP. New best. Confirms that with better M1, we don't need to lower thresholds as aggressively. The M1 improvement + threshold recalibration compound nicely.
+
+**Next Steps**: Keep pushing threshold toward real values. Try 11000/42 — the further we recalibrate upward, the better the precision/recall balance as M1 becomes more accurate.
+
+---
+
+## Experiment 9: Push threshold further — 11000/42
+
+**Hypothesis**: With improved M1 (delta, 400/depth-8), the optimal threshold keeps moving toward the real SOYO values (12376/45) as the M1 gets closer to the real scan dims. Try 11000/42 — still below real thresholds but higher than 9500/38.
+
+**Implementation**: volume_in3=11000, max_dim_in=42. Keep delta + 400/depth-8.

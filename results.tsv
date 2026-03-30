@@ -8,3 +8,4 @@ f36ceee	0.245743	discard	too aggressive: volume_in3=6000, max_dim_in=30 — prec
 37b781e	0.316191	keep	M1_TARGET=delta + thresholds 8000/35 — delta mode improves M1 accuracy
 8424c86	0.327119	keep	deeper M1 (n=400, depth=8, lr=0.03) + delta + 8000/35
 537ed05	0.318745	discard	M1 800 trees lr=0.02 — overfit/diminishing; 400 trees is better
+dd131e6	0.351690	keep	recalibrate thresholds 9500/38 for improved M1 — new best
