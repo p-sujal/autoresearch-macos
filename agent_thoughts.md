@@ -59,3 +59,15 @@ weight_oz unchanged at 1600.
 **Informed by**: Exp 1 showed all folds improved after lowering. The direction is right, now find the optimum.
 
 **Implementation**: volume_in3=8000, max_dim_in=35, weight_oz=1600.
+
+**Result**: 0.291167 ± 0.0356 — KEEP. Still improving. Direction is correct. Variance continues to drop.
+
+**Next Steps**: Keep pushing lower. Try volume_in3=6000, max_dim_in=30.
+
+---
+
+## Experiment 3: Even Lower Thresholds
+
+**Hypothesis**: Trend is still improving (0.074 → 0.249 → 0.291). Lower thresholds continue to improve F1. Try volume_in3=6000, max_dim_in=30. At some point precision will collapse; check when F1 stops improving.
+
+**Implementation**: volume_in3=6000, max_dim_in=30, weight_oz=1600.
