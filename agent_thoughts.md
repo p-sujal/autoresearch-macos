@@ -123,3 +123,17 @@ weight_oz unchanged at 1600.
 **Hypothesis**: 400 trees at lr=0.03 gave gains over 200 at 0.05. More capacity (800 trees, lr=0.02) may further reduce M1 residuals. Risk: runtime. At 3 regressors × 400 trees already training fast, 800 should still be < 10 min.
 
 **Implementation**: n_estimators=800, max_depth=8, learning_rate=0.02.
+
+**Result**: 0.318745 — DISCARD. Below 0.327119. 400 trees is the sweet spot. 800 trees at lr=0.02 is not better — likely overfitting on the delta targets.
+
+**Key insight**: M1 capacity is saturated at 400 trees depth 8. Do not add more trees or lower lr further.
+
+**Next Steps**: The threshold (8000/35) was optimized against the old M1 (absolute, 200 trees). With the improved M1 (delta, 400 trees depth 8), predictions are more accurate — the threshold might need to be recalibrated upward (closer to the real SOYO thresholds). Try 9500/38 to test if better M1 allows less aggressive threshold lowering.
+
+---
+
+## Experiment 8: Re-tune threshold with improved M1 — try 9500/38
+
+**Hypothesis**: The 8000/35 threshold was tuned against the weaker M1 (absolute, 200 trees). The improved M1 (delta, 400/depth-8) is more accurate, so packages near the real threshold (12376/45) may now be predicted more correctly. Try 9500/38 — less aggressive than 8000/35 — to test if more accurate M1 allows a more lenient threshold.
+
+**Implementation**: volume_in3=9500, max_dim_in=38. Keep delta + 400/depth-8 M1.
