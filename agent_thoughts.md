@@ -187,3 +187,17 @@ weight_oz unchanged at 1600.
 **Hypothesis**: LGBM at 800 trees is still improving over 400. Push to 1500 to test further convergence. lr=0.03 at 1500 trees = effective boosting rounds. LGBM's fast training should keep runtime < 10 min.
 
 **Implementation**: n_estimators=1500, architecture="lgbm".
+
+**Result**: 0.356998 — DISCARD. Worse than 800 (0.375497). 800 is the LGBM sweet spot.
+
+**Key insight**: M1 capacity: LGBM 800/depth-8/lr=0.03 is optimal. Do not push further.
+
+**Next Steps**: Recalibrate thresholds for LGBM 800 M1. Try 10000/40 (slightly less aggressive) to see if LGBM's better predictions allow a higher threshold.
+
+---
+
+## Experiment 13: Threshold recalibration for LGBM M1 — try 10000/40
+
+**Hypothesis**: Threshold was optimized for XGBoost M1 then kept through LGBM experiments. LGBM may have different prediction bias. Try 10000/40 (less aggressive than 9500/38) to see if LGBM's better predictions allow a less aggressive threshold.
+
+**Implementation**: volume_in3=10000, max_dim_in=40. LGBM 800 trees + delta.

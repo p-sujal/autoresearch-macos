@@ -57,7 +57,7 @@ approach.SOYO_THRESHOLDS = dict(
 # See model_*.py files for library-appropriate param templates.
 approach.M1_PARAMS = dict(
     architecture    = "lgbm",
-    n_estimators    = 800,
+    n_estimators    = 1500,
     max_depth       = 8,
     learning_rate   = 0.03,
     subsample       = 0.8,
