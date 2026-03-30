@@ -47,8 +47,8 @@ approach.M1_TARGET = "delta"   # "absolute" | "delta"
 
 # ── SOYO thresholds (approach_b only) — lower to catch M1 underestimation bias ─
 approach.SOYO_THRESHOLDS = dict(
-    volume_in3 = 9500,    # recalibrate for improved M1 (delta, depth-8); between 8000 and 12376
-    max_dim_in = 38,      # recalibrate for improved M1; between 35 and 45
+    volume_in3 = 10000,   # recalibrate for LGBM M1; test if better predictions allow higher threshold
+    max_dim_in = 40,      # recalibrate for LGBM M1; test if better predictions allow higher threshold
     weight_oz  = 1600,
 )
 

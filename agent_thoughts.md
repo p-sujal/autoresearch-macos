@@ -201,3 +201,17 @@ weight_oz unchanged at 1600.
 **Hypothesis**: Threshold was optimized for XGBoost M1 then kept through LGBM experiments. LGBM may have different prediction bias. Try 10000/40 (less aggressive than 9500/38) to see if LGBM's better predictions allow a less aggressive threshold.
 
 **Implementation**: volume_in3=10000, max_dim_in=40. LGBM 800 trees + delta.
+
+**Result**: 0.359608 — DISCARD. 9500/38 is the optimal threshold even for LGBM M1.
+
+**Key insight**: Threshold search complete — 9500/38 is optimal for all M1 configurations tried. Do not retry threshold variations.
+
+**Next Steps**: Use num_leaves instead of max_depth for LGBM (the model_lgbm.py template confirms num_leaves is the primary LGBM complexity control). Try num_leaves=63 with 800 trees — this should give more expressive trees without the max_depth constraint.
+
+---
+
+## Experiment 14: LGBM M1 with num_leaves=63 + delta + 9500/38
+
+**Hypothesis**: I've been using max_depth=8 for LGBM, which is an XGBoost-style constraint. LGBM's proper complexity control is num_leaves. Switching to num_leaves=63 (more leaf-wise capacity) without a depth limit should let LGBM find better splits for the delta regression targets.
+
+**Implementation**: Remove max_depth, add num_leaves=63. n_estimators=800, lr=0.03. Keep delta + 9500/38.
