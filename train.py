@@ -47,8 +47,8 @@ approach.M1_TARGET = "absolute"   # "absolute" | "delta"
 
 # ── SOYO thresholds (approach_b only) — lower to catch M1 underestimation bias ─
 approach.SOYO_THRESHOLDS = dict(
-    volume_in3 = 7000,    # midpoint between best (8000) and too-aggressive (6000)
-    max_dim_in = 32,      # midpoint between best (35) and too-aggressive (30)
+    volume_in3 = 8000,    # push lower from 10000; seeking optimal precision/recall balance
+    max_dim_in = 35,      # push lower from 40; seeking optimal precision/recall balance
     weight_oz  = 1600,
 )
 
