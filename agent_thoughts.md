@@ -265,3 +265,17 @@ weight_oz unchanged at 1600.
 **Hypothesis**: CatBoost at 500 iterations was close. Try 1000 iterations with depth=8 — more capacity might push it over LGBM.
 
 **Implementation**: iterations=1000, depth=8, lr=0.05. Keep delta + 9500/38.
+
+**Result**: 0.362389 — DISCARD. Worse than CatBoost-500 and LGBM. CatBoost's symmetric-tree structure doesn't generalize as well here.
+
+**Architecture ranking**: LGBM (0.378) > CatBoost~500/depth6 (0.376) > XGB (0.327).
+
+**Next Steps**: Back to LGBM. Try min_child_samples=50 — unexplored regularization lever. More data required per leaf might reduce overfitting at the boundary.
+
+---
+
+## Experiment 19: LGBM M1 min_child_samples=50 + best config
+
+**Hypothesis**: Default min_child_samples=20 allows leaves with few samples. Setting 50 forces each leaf to represent more data — more robust splits, less overfitting on noisy near-boundary packages in the delta regression.
+
+**Implementation**: Add min_child_samples=50 to LGBM best config (1200 trees, depth=8, lr=0.01).
