@@ -83,3 +83,17 @@ weight_oz unchanged at 1600.
 **Hypothesis**: 8000/35 is best so far, 6000/30 overshot. Try 7000/32 as a midpoint to search the optimum more precisely.
 
 **Implementation**: volume_in3=7000, max_dim_in=32, weight_oz=1600.
+
+**Result**: 0.271278 — DISCARD. Worse than 8000/35. Optimal threshold is 8000/35. Pattern: 10000/40→0.249, 8000/35→0.291 (best), 7000/32→0.271, 6000/30→0.246. The 8000/35 is the sweet spot.
+
+**Key insight**: Threshold search is exhausted — 8000/35 is the optimum. Now pivot to M1 quality improvements.
+
+---
+
+## Experiment 5: M1_TARGET="delta" with best thresholds (8000/35)
+
+**Hypothesis**: "delta" mode predicts the scan-minus-seller correction rather than absolute scan dims. If seller dims are already a reasonable proxy for scan dims (small corrections), the delta signal is smaller and easier to regress precisely. Better M1 predictions should translate directly to more accurate threshold decisions, improving F1. Using best known thresholds (8000/35).
+
+**Informed by**: Threshold search confirmed 8000/35 is optimal. Now improve M1 quality to get better predictions at the boundary.
+
+**Implementation**: M1_TARGET="delta", SOYO_THRESHOLDS=8000/35.

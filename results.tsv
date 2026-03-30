@@ -4,3 +4,4 @@ a4cd3e2	0.074227	keep	approach_b baseline (M1 xgb default params, deterministic 
 9d88dc8	0.249499	keep	threshold calibration: volume_in3=10000, max_dim_in=40 (vs real 12376, 45)
 f3faa58	0.291167	keep	threshold calibration: volume_in3=8000, max_dim_in=35
 f36ceee	0.245743	discard	too aggressive: volume_in3=6000, max_dim_in=30 — precision collapsed
+1d36ee8	0.271278	discard	threshold fine-tune 7000/32 — worse than 8000/35; optimal already found
