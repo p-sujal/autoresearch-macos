@@ -255,3 +255,13 @@ weight_oz unchanged at 1600.
 **Hypothesis**: CatBoost handles categoricals differently (symmetric trees, ordered boosting). The carrier/shipping_class/service features are OrdinalEncoded — CatBoost may find better splits on these than LGBM/XGB. A qualitatively different model with a fundamentally different bias.
 
 **Implementation**: architecture="catboost", 500 iterations, depth=6, lr=0.05. Keep delta + 9500/38.
+
+**Result**: 0.375976 — DISCARD. Very close to LGBM best (0.377996) but below SIGMA. CatBoost is competitive. Try 1000 iterations — it may not have converged yet with 500.
+
+---
+
+## Experiment 18: CatBoost M1 1000 iter, depth=8 + delta + 9500/38
+
+**Hypothesis**: CatBoost at 500 iterations was close. Try 1000 iterations with depth=8 — more capacity might push it over LGBM.
+
+**Implementation**: iterations=1000, depth=8, lr=0.05. Keep delta + 9500/38.
