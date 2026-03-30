@@ -279,3 +279,15 @@ weight_oz unchanged at 1600.
 **Hypothesis**: Default min_child_samples=20 allows leaves with few samples. Setting 50 forces each leaf to represent more data — more robust splits, less overfitting on noisy near-boundary packages in the delta regression.
 
 **Implementation**: Add min_child_samples=50 to LGBM best config (1200 trees, depth=8, lr=0.01).
+
+**Result**: 0.370614 — DISCARD. 4 consecutive discards. min_child_samples=50 is too aggressive — default 20 is better.
+
+**Next Steps**: Final attempt before accepting convergence — try subsample=0.9, colsample_bytree=0.9 (more data, more features per split). If this fails, approach_b has converged.
+
+---
+
+## Experiment 20: LGBM M1 subsample=0.9, colsample=0.9 + best config
+
+**Hypothesis**: Current sampling (0.8/0.8) may exclude useful training signal. Higher sampling ratios give each tree more data and features. 5th consecutive attempt — if this fails, pivot/stop.
+
+**Implementation**: subsample=0.9, colsample_bytree=0.9. Keep all other best params.

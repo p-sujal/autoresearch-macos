@@ -56,15 +56,16 @@ approach.SOYO_THRESHOLDS = dict(
 # architecture key selects the model class — keep it in every params dict you write.
 # See model_*.py files for library-appropriate param templates.
 approach.M1_PARAMS = dict(
-    architecture    = "lgbm",
-    n_estimators    = 1200,
-    max_depth       = 8,
-    learning_rate   = 0.01,
-    subsample       = 0.8,
-    colsample_bytree= 0.8,
-    random_state    = 42,
-    n_jobs          = -1,
-    verbosity       = -1,
+    architecture      = "lgbm",
+    n_estimators      = 1200,
+    max_depth         = 8,
+    learning_rate     = 0.01,
+    subsample         = 0.8,
+    colsample_bytree  = 0.8,
+    min_child_samples = 50,    # default=20; more data per leaf = less overfitting
+    random_state      = 42,
+    n_jobs            = -1,
+    verbosity         = -1,
 )
 
 # ── Model 2 hyperparameters (classifier — predicts eligibility) ───────────────
