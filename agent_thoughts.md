@@ -229,3 +229,15 @@ weight_oz unchanged at 1600.
 **Hypothesis**: lr=0.03 at 800 trees may be converging too fast. Trying lr=0.01 with 1200 trees (same total "learning budget" roughly) might find a better minimum in the loss landscape. This is the last M1 hyperparameter variant before concluding the approach_b search.
 
 **Implementation**: lr=0.01, n_estimators=1200, max_depth=8. Keep delta + 9500/38.
+
+**Result**: 0.377996 — KEEP. New best. Slower lr=0.01 with 1200 trees is better than lr=0.03 with 800. The model benefits from more careful optimization.
+
+**Next Steps**: Push to 2000 trees at lr=0.01 — if the model is still converging, more rounds should help.
+
+---
+
+## Experiment 16: LGBM M1 lr=0.01 n=2000 + delta + 9500/38
+
+**Hypothesis**: 1200 trees at lr=0.01 improved over 800 at lr=0.03 — the model may not be fully converged. Try 2000 trees at same lr=0.01 to see if more rounds help. LGBM is fast so runtime should be manageable.
+
+**Implementation**: n_estimators=2000, lr=0.01, max_depth=8.
