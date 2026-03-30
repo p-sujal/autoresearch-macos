@@ -1,1 +1,4 @@
 commit	val_metric	status	description
+a4cd3e2	0.007882	keep	control baseline (deterministic SOYO rule)
+a4cd3e2	0.074227	keep	approach_b baseline (M1 xgb default params, deterministic thresholds)
+9d88dc8	0.249499	keep	threshold calibration: volume_in3=10000, max_dim_in=40 (vs real 12376, 45)

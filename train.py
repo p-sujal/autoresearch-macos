@@ -25,7 +25,7 @@ Switching model architecture (human only — not the agent):
 """
 import warnings
 import numpy as np
-from approach_control import approach          # ← human changes "approach_control" to switch pipeline
+from approach_b import approach          # ← human changes "approach_control" to switch pipeline
 
 warnings.filterwarnings("ignore")
 
@@ -44,6 +44,13 @@ configure(approach)                      # loads M1_PARAMS + M2_PARAMS with libr
 # "delta":    M1 predicts (scan_dim − seller_dim); seller dims added back post-prediction.
 #             Try "delta" when seller dims are already close to scan dims.
 approach.M1_TARGET = "absolute"   # "absolute" | "delta"
+
+# ── SOYO thresholds (approach_b only) — lower to catch M1 underestimation bias ─
+approach.SOYO_THRESHOLDS = dict(
+    volume_in3 = 10000,   # real threshold 12376; lowered to catch M1 underestimates
+    max_dim_in = 40,      # real threshold 45; lowered to catch M1 underestimates
+    weight_oz  = 1600,
+)
 
 # ── Model 1 hyperparameters (regression — predicts scan dims) ─────────────────
 # architecture key selects the model class — keep it in every params dict you write.

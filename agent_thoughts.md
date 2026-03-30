@@ -1,0 +1,61 @@
+# Agent Thoughts — autoresearch/mar30-1043
+
+## Setup
+
+- **Approach**: approach_b (M1 regression → deterministic SOYO threshold check, no M2 classifier)
+- **Architecture**: XGBoost for M1
+- **Control baseline**: 0.007882 (seller-dims only, deterministic)
+- **approach_b baseline**: 0.074227 ± 0.0683 (M1 xgb default, deterministic thresholds)
+- **Best so far**: 0.074227
+
+### Baseline fold analysis
+
+```
+fold 1/5  oversized-F1=0.0196  val-F1=0.0235
+fold 2/5  oversized-F1=0.1552  val-F1=0.1591
+fold 3/5  oversized-F1=0.0385  val-F1=0.0000
+fold 4/5  oversized-F1=0.1579  val-F1=0.1290
+fold 5/5  oversized-F1=0.0000  val-F1=0.0244
+```
+
+Extreme variance. Folds 2 and 4 get ~0.16; folds 3 and 5 get near 0. The deterministic
+threshold applied to M1-predicted dims is highly inconsistent. M1 likely underestimates
+scan dims for packages near the boundary, causing many false negatives for the oversized class.
+
+### Available levers for approach_b
+
+Unlike approach_c, there is NO M2 classifier — no sample weights, no extra_features, no M2 params.
+Levers are:
+1. `M1_PARAMS` — model quality for scan dim regression
+2. `M1_TARGET` — "absolute" or "delta"
+3. `SOYO_THRESHOLDS` — volume_in3, max_dim_in, weight_oz
+
+---
+
+## Experiment 1: Threshold Calibration — Lower vol/dim thresholds
+
+**Hypothesis**: The default SOYO thresholds (volume_in3=12376, max_dim_in=45) are the actual
+business thresholds. But M1's scan-dim predictions have a systematic underestimation bias —
+packages that are truly SOYO may be predicted at dims slightly below the threshold. Lowering
+the thresholds in the deterministic check would catch these borderline cases earlier,
+increasing recall for the oversized class. The cost is lower precision (flagging some
+non-SOYO packages), but since the baseline F1 is very low, recall improvement should dominate.
+
+**Trying**: volume_in3=10000 (~19% below real threshold), max_dim_in=40 (~11% below).
+weight_oz unchanged at 1600.
+
+**Implementation**: Add `approach.SOYO_THRESHOLDS = dict(volume_in3=10000, max_dim_in=40, weight_oz=1600)` in experiment block.
+
+**Result**: 0.249499 ± 0.0451 — KEEP. Massive jump from 0.074227. Variance also dropped from ±0.0683 to ±0.0451. All folds improved significantly (none near 0 anymore). The M1 underestimation hypothesis was correct.
+
+**Next Steps**: Push threshold calibration further. Try volume_in3=8000, max_dim_in=35 to see if even lower thresholds help. Also: M1 "delta" mode, deeper M1.
+
+---
+
+## Experiment 2: More Aggressive Threshold Lowering
+
+**Hypothesis**: Experiment 1 proved threshold lowering works. Pushing even lower (volume_in3=8000, max_dim_in=35) might catch even more borderline cases. Risk: lower precision as more non-SOYO packages get flagged. The optimal threshold balances precision and recall for F1.
+
+**Informed by**: Exp 1 showed all folds improved after lowering. The direction is right, now find the optimum.
+
+**Implementation**: volume_in3=8000, max_dim_in=35, weight_oz=1600.
