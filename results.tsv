@@ -16,3 +16,4 @@ f1c525f	0.356998	discard	LightGBM M1 1500 trees — overfits; 800 is sweet spot
 f1a369a	0.359608	discard	threshold 10000/40 for LGBM — 9500/38 remains optimal
 8b15a12	0.362121	discard	LGBM num_leaves=63 — max_depth=8 regularization was helping; revert to max_depth
 d346db1	0.377996	keep	LGBM M1 lr=0.01 n=1200 + delta + 9500/38 — new best
+2f2c022	0.373843	discard	LGBM M1 n=2000 — slightly overfits; 1200 is sweet spot

@@ -241,3 +241,17 @@ weight_oz unchanged at 1600.
 **Hypothesis**: 1200 trees at lr=0.01 improved over 800 at lr=0.03 — the model may not be fully converged. Try 2000 trees at same lr=0.01 to see if more rounds help. LGBM is fast so runtime should be manageable.
 
 **Implementation**: n_estimators=2000, lr=0.01, max_depth=8.
+
+**Result**: 0.373843 — DISCARD. 2000 trees slightly worse than 1200. LGBM capacity is converged at 1200/lr=0.01/depth-8. Do not retry higher tree counts.
+
+**Key insight**: Full M1 capacity map: XGB(400/depth8/0.03)=0.327, LGBM(800/depth8/0.03)=0.375, LGBM(1200/depth8/0.01)=0.378, LGBM(2000/depth8/0.01)=0.374. Optimal: 1200 trees, lr=0.01.
+
+**Next Steps**: Try CatBoost M1 — completely different inductive bias, native categorical handling might extract better signal from the OrdinalEncoder-encoded carrier/service features.
+
+---
+
+## Experiment 17: CatBoost M1 + delta + 9500/38
+
+**Hypothesis**: CatBoost handles categoricals differently (symmetric trees, ordered boosting). The carrier/shipping_class/service features are OrdinalEncoded — CatBoost may find better splits on these than LGBM/XGB. A qualitatively different model with a fundamentally different bias.
+
+**Implementation**: architecture="catboost", 500 iterations, depth=6, lr=0.05. Keep delta + 9500/38.
