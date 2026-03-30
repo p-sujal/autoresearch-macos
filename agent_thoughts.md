@@ -111,3 +111,15 @@ weight_oz unchanged at 1600.
 **Informed by**: Both M1_TARGET=delta and threshold calibration helped. More accurate M1 is the remaining lever.
 
 **Implementation**: M1_PARAMS: n_estimators=400, max_depth=8, learning_rate=0.03. Keep delta mode + 8000/35.
+
+**Result**: 0.327119 ± 0.0275 — KEEP. New best. Deeper M1 continues to pay off.
+
+**Next Steps**: Push M1 further (800 trees, lr=0.02). The deeper M1 is still likely underfitting at 400 trees with lr=0.03 — there's likely more to gain from a fuller convergence.
+
+---
+
+## Experiment 7: Even Deeper M1 (800 trees, lr=0.02) + delta + 8000/35
+
+**Hypothesis**: 400 trees at lr=0.03 gave gains over 200 at 0.05. More capacity (800 trees, lr=0.02) may further reduce M1 residuals. Risk: runtime. At 3 regressors × 400 trees already training fast, 800 should still be < 10 min.
+
+**Implementation**: n_estimators=800, max_depth=8, learning_rate=0.02.
