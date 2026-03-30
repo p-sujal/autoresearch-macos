@@ -58,13 +58,13 @@ approach.SOYO_THRESHOLDS = dict(
 approach.M1_PARAMS = dict(
     architecture    = "lgbm",
     n_estimators    = 800,
-    max_depth       = 8,
+    num_leaves      = 63,      # LGBM primary complexity control (was max_depth=8, too restrictive)
     learning_rate   = 0.03,
     subsample       = 0.8,
     colsample_bytree= 0.8,
     random_state    = 42,
     n_jobs          = -1,
-    verbosity       = -1,
+    verbose         = -1,
 )
 
 # ── Model 2 hyperparameters (classifier — predicts eligibility) ───────────────

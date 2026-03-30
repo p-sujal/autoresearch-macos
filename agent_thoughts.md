@@ -215,3 +215,17 @@ weight_oz unchanged at 1600.
 **Hypothesis**: I've been using max_depth=8 for LGBM, which is an XGBoost-style constraint. LGBM's proper complexity control is num_leaves. Switching to num_leaves=63 (more leaf-wise capacity) without a depth limit should let LGBM find better splits for the delta regression targets.
 
 **Implementation**: Remove max_depth, add num_leaves=63. n_estimators=800, lr=0.03. Keep delta + 9500/38.
+
+**Result**: 0.362121 — DISCARD. Worse than max_depth=8 version (0.375497). max_depth=8 provides effective regularization that num_leaves=63 doesn't replicate.
+
+**Key insight**: LGBM M1 config optimal: max_depth=8, n_estimators=800, lr=0.03. Do not change num_leaves or depth further.
+
+**Next Steps**: Try LGBM lr=0.01 with 1200 trees. Slower learning may generalize better on the delta regression. Last M1 hyperparameter variation to try.
+
+---
+
+## Experiment 15: LGBM M1 lr=0.01, n_estimators=1200 + delta + 9500/38
+
+**Hypothesis**: lr=0.03 at 800 trees may be converging too fast. Trying lr=0.01 with 1200 trees (same total "learning budget" roughly) might find a better minimum in the loss landscape. This is the last M1 hyperparameter variant before concluding the approach_b search.
+
+**Implementation**: lr=0.01, n_estimators=1200, max_depth=8. Keep delta + 9500/38.
