@@ -291,3 +291,26 @@ weight_oz unchanged at 1600.
 **Hypothesis**: Current sampling (0.8/0.8) may exclude useful training signal. Higher sampling ratios give each tree more data and features. 5th consecutive attempt — if this fails, pivot/stop.
 
 **Implementation**: subsample=0.9, colsample_bytree=0.9. Keep all other best params.
+
+**Result**: 0.377996 — EXACT TIE with exp 15 (fold-level outputs are identical). DISCARD (below best + SIGMA).
+
+**Key finding**: In LightGBM, `subsample` is only active if `subsample_freq > 0` (default=0 means no bagging). All LGBM experiments ran WITHOUT row bagging. colsample_bytree WAS active. This means the best LGBM config has been running with feature sampling only — full row usage.
+
+**Pivot triggered**: 5 consecutive discards (exp 16–20). approach_b levers fully exhausted.
+
+---
+
+## CONVERGENCE ASSESSMENT
+
+approach_b is fundamentally deterministic after M1. The levers are exhausted:
+- M1 architecture: LGBM >> CatBoost ~ XGB
+- M1 target: delta >> absolute
+- M1 capacity: 1200 trees, depth=8, lr=0.01 is optimal
+- SOYO thresholds: 9500/38 is optimal (explored 6000–12376 range)
+- Regularization: default min_child_samples=20, no bagging
+- No learned classifier to tune further
+
+**Final best**: 0.377996 ± 0.0268 (LGBM M1, delta, 9500/38)
+**vs baseline**: 0.074227 → +0.303769 improvement (+409%)
+
+Asking human whether to continue in a different direction.

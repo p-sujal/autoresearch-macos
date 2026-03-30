@@ -20,3 +20,4 @@ d346db1	0.377996	keep	LGBM M1 lr=0.01 n=1200 + delta + 9500/38 — new best
 73df6ef	0.375976	discard	CatBoost M1 500 iter — competitive but below LGBM; try more iterations
 8b75ed4	0.362389	discard	CatBoost M1 1000 iter depth=8 — worse; catboost exhausted; LGBM is best M1
 dae9606	0.370614	discard	LGBM min_child_samples=50 — too much regularization; default 20 is better
+508a53e	0.377996	discard	LGBM subsample=0.9/0.9 — EXACT TIE; subsample ignored (needs subsample_freq>0 in LGBM)
