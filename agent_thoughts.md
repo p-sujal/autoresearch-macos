@@ -97,3 +97,17 @@ weight_oz unchanged at 1600.
 **Informed by**: Threshold search confirmed 8000/35 is optimal. Now improve M1 quality to get better predictions at the boundary.
 
 **Implementation**: M1_TARGET="delta", SOYO_THRESHOLDS=8000/35.
+
+**Result**: 0.316191 ± 0.0226 — KEEP. Better than absolute mode (0.291167). Delta mode predicts corrections more accurately. All folds improved consistently. Variance also low (±0.0226).
+
+**Next Steps**: Now try deeper M1 (400 trees, depth 8, lr 0.03) with delta mode + 8000/35. Better M1 = better scan dim estimates = better threshold decisions.
+
+---
+
+## Experiment 6: Deeper M1 (400 trees, depth 8) with delta + 8000/35
+
+**Hypothesis**: Default M1 is 200 trees, depth 6. A deeper M1 with more trees and lower learning rate should produce better scan dim corrections (delta mode), further reducing M1 prediction error and catching more borderline SOYO packages.
+
+**Informed by**: Both M1_TARGET=delta and threshold calibration helped. More accurate M1 is the remaining lever.
+
+**Implementation**: M1_PARAMS: n_estimators=400, max_depth=8, learning_rate=0.03. Keep delta mode + 8000/35.

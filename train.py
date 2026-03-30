@@ -43,7 +43,7 @@ configure(approach)                      # loads M1_PARAMS + M2_PARAMS with libr
 # "absolute": M1 predicts scan_length/width/height directly.
 # "delta":    M1 predicts (scan_dim − seller_dim); seller dims added back post-prediction.
 #             Try "delta" when seller dims are already close to scan dims.
-approach.M1_TARGET = "absolute"   # "absolute" | "delta"
+approach.M1_TARGET = "delta"   # "absolute" | "delta"
 
 # ── SOYO thresholds (approach_b only) — lower to catch M1 underestimation bias ─
 approach.SOYO_THRESHOLDS = dict(
