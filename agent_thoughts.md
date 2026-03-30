@@ -71,3 +71,15 @@ weight_oz unchanged at 1600.
 **Hypothesis**: Trend is still improving (0.074 → 0.249 → 0.291). Lower thresholds continue to improve F1. Try volume_in3=6000, max_dim_in=30. At some point precision will collapse; check when F1 stops improving.
 
 **Implementation**: volume_in3=6000, max_dim_in=30, weight_oz=1600.
+
+**Result**: 0.245743 ± 0.0206 — DISCARD. Went below 0.291167. Precision collapsed — too many non-SOYO packages flagged as SOYO. The optimum is somewhere between 8000/35 (0.291167) and 6000/30 (0.245743).
+
+**Next Steps**: Fine-tune near 8000/35. Try 7000/32 as midpoint between best (8000/35) and too-aggressive (6000/30). Also consider trying M1_TARGET="delta" with best thresholds.
+
+---
+
+## Experiment 4: Fine-tune Thresholds Near Best (7000/32)
+
+**Hypothesis**: 8000/35 is best so far, 6000/30 overshot. Try 7000/32 as a midpoint to search the optimum more precisely.
+
+**Implementation**: volume_in3=7000, max_dim_in=32, weight_oz=1600.
