@@ -9,3 +9,4 @@ f36ceee	0.245743	discard	too aggressive: volume_in3=6000, max_dim_in=30 — prec
 8424c86	0.327119	keep	deeper M1 (n=400, depth=8, lr=0.03) + delta + 8000/35
 537ed05	0.318745	discard	M1 800 trees lr=0.02 — overfit/diminishing; 400 trees is better
 dd131e6	0.351690	keep	recalibrate thresholds 9500/38 for improved M1 — new best
+91f3b71	0.331028	discard	thresholds 11000/42 — too close to real values; M1 errors cause false negatives

@@ -149,3 +149,17 @@ weight_oz unchanged at 1600.
 **Hypothesis**: With improved M1 (delta, 400/depth-8), the optimal threshold keeps moving toward the real SOYO values (12376/45) as the M1 gets closer to the real scan dims. Try 11000/42 — still below real thresholds but higher than 9500/38.
 
 **Implementation**: volume_in3=11000, max_dim_in=42. Keep delta + 400/depth-8.
+
+**Result**: 0.331028 — DISCARD. Worse than 9500/38. 11000/42 is too close to real values; M1 residual errors still cause false negatives near boundary. Threshold optimal is 9500/38.
+
+**Key insight**: Threshold search is now fully mapped. Optimal: 9500/38 (0.351690). Do not retry threshold variations unless M1 quality changes fundamentally.
+
+**Next Steps**: Pivot to M1 architecture. Try LightGBM for M1 — different tree structure and leaf-wise growth may handle the delta regression better than XGBoost's level-wise approach.
+
+---
+
+## Experiment 10: LightGBM for M1 + delta + 9500/38
+
+**Hypothesis**: XGBoost M1 (depth-8, 400 trees) is at capacity (800 trees didn't help). Try LightGBM with leaf-wise growth and more leaves — LightGBM's greedy leaf splitting sometimes extracts more signal from regression tasks with moderate dimensionality. Using same best config (delta, 9500/38).
+
+**Implementation**: architecture="lgbm", n_estimators=400, max_depth=8, learning_rate=0.03. Keep delta + 9500/38.
