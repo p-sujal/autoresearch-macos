@@ -10,3 +10,4 @@ f36ceee	0.245743	discard	too aggressive: volume_in3=6000, max_dim_in=30 — prec
 537ed05	0.318745	discard	M1 800 trees lr=0.02 — overfit/diminishing; 400 trees is better
 dd131e6	0.351690	keep	recalibrate thresholds 9500/38 for improved M1 — new best
 91f3b71	0.331028	discard	thresholds 11000/42 — too close to real values; M1 errors cause false negatives
+d45845b	0.372159	keep	LightGBM M1 + delta + 9500/38 — new best

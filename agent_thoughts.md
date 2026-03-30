@@ -163,3 +163,15 @@ weight_oz unchanged at 1600.
 **Hypothesis**: XGBoost M1 (depth-8, 400 trees) is at capacity (800 trees didn't help). Try LightGBM with leaf-wise growth and more leaves — LightGBM's greedy leaf splitting sometimes extracts more signal from regression tasks with moderate dimensionality. Using same best config (delta, 9500/38).
 
 **Implementation**: architecture="lgbm", n_estimators=400, max_depth=8, learning_rate=0.03. Keep delta + 9500/38.
+
+**Result**: 0.372159 ± 0.0241 — KEEP. New best. LightGBM's leaf-wise growth extracts more signal from the delta regression task. Solid improvement over XGBoost M1 (0.351690).
+
+**Next Steps**: Try more LightGBM trees (800) — LGBM is faster so the runtime is acceptable. Also try recalibrating thresholds again with LGBM M1 (the new M1 may shift the optimal threshold).
+
+---
+
+## Experiment 11: LightGBM M1 with 800 trees + delta + 9500/38
+
+**Hypothesis**: LGBM is fast, so 800 trees at lr=0.03 should still be within budget. More trees may continue to improve the delta regression. Unlike XGBoost (which plateaued at 400), LGBM's leaf-wise growth may continue to improve at higher capacities.
+
+**Implementation**: n_estimators=800, architecture="lgbm". Keep delta + 9500/38.
